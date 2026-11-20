@@ -54,11 +54,11 @@ public class MecanumStraferChassis extends LinearOpMode {
     // are accurate. If a direction is backwards on the robot, flip that servo's direction in
     // RobotHardware#init instead.
     // --- Direct PWM Servo Positions ---
-    private static final double NECTAR_FEEDER_DEFAULT_PWM = 0.4;
-    private static final double NECTAR_FEEDER_PRESSED_PWM = 0.8;
+    private static final double NECTAR_FEEDER_DEFAULT_PWM = 1;
+    private static final double NECTAR_FEEDER_PRESSED_PWM = 0.75;
 
-    private static final double POLLEN_FEEDER_DEFAULT_PWM = 0.4;
-    private static final double POLLEN_FEEDER_PRESSED_PWM = 0.1;
+    private static final double POLLEN_FEEDER_DEFAULT_PWM = 0.5;
+    private static final double POLLEN_FEEDER_PRESSED_PWM = 0.3;
 
     // --- Vision Members ---
     private VisionPortal visionPortal = null;
@@ -69,8 +69,6 @@ public class MecanumStraferChassis extends LinearOpMode {
         // Initialize all hardware devices using the shared hardware map
         robot.init(hardwareMap);
 
-        // Ensure nectarFeederServo starts at default PWM position during INIT
-        robot.setFeederServoPosition(NECTAR_FEEDER_DEFAULT_PWM);
 
         // Initialize Vision (try-catch since camera may not be mounted/configured yet)
         try {
@@ -91,6 +89,7 @@ public class MecanumStraferChassis extends LinearOpMode {
             }
             robot.setStatusLightColor(INIT_CYCLE_POSITIONS[initColorIndex]);
             robot.setFeederServoPosition(NECTAR_FEEDER_DEFAULT_PWM);
+            robot.setPollenFeederServoPosition(POLLEN_FEEDER_DEFAULT_PWM);
 
             telemetry.addData("Status", "Chassis Initialized. Cycling status light. Ready to drive!");
             telemetry.update();
@@ -117,8 +116,7 @@ public class MecanumStraferChassis extends LinearOpMode {
             // 3-5. Mecanum Kinematics Power Distribution, normalization, and motor output
             robot.driveMecanum(forward, strafe, turn);
 
-            // 6. Control Intake Group (feederMotor, nectarFeederServo) together with R2 Trigger
-            double intakePower = gamepad1.right_trigger;
+            double intakePower = gamepad1.right_bumper ? 1.0 : 0.0;
             robot.setIntakePower(intakePower);
 
             boolean trianglePressed = gamepad1.triangle;
@@ -127,16 +125,26 @@ public class MecanumStraferChassis extends LinearOpMode {
             telemetry.addData("DEBUG gamepad1.cross/x (raw)", gamepad1.x);
 
             double nectarFeederServoPosition;
-            if (gamepad1.left_trigger > 0.05) {
-                nectarFeederServoPosition = gamepad1.left_trigger;
+            if (gamepad1.right_trigger > 0.05) {
+                nectarFeederServoPosition = 1-(gamepad1.right_trigger*0.25);
             } else {
-                nectarFeederServoPosition = trianglePressed ? NECTAR_FEEDER_PRESSED_PWM : NECTAR_FEEDER_DEFAULT_PWM;
+                nectarFeederServoPosition = NECTAR_FEEDER_DEFAULT_PWM;
             }
             robot.setFeederServoPosition(nectarFeederServoPosition);
 
-            double pollenFeederServoPosition =
-                    squarePressed ? POLLEN_FEEDER_PRESSED_PWM : POLLEN_FEEDER_DEFAULT_PWM;
+
+
+
+            double pollenFeederServoPosition;
+            if (gamepad1.left_trigger > 0.05) {
+                pollenFeederServoPosition = 0.5 - (gamepad1.left_trigger * 0.2);
+            } else {
+                pollenFeederServoPosition = POLLEN_FEEDER_DEFAULT_PWM;
+            }
             robot.setPollenFeederServoPosition(pollenFeederServoPosition);
+
+
+
 
             robot.setTargetShooterRPM(RobotHardware.DEFAULT_SHOOTER_RPM);
 
@@ -144,7 +152,7 @@ public class MecanumStraferChassis extends LinearOpMode {
             telemetry.addData("Joystick Inputs", "Y: (%.2f), X: (%.2f), Turn: (%.2f)", forward, strafe, turn);
             telemetry.addData("Motor Target Powers", "FL: (%.2f) | FR: (%.2f)", robot.frontLeftDrive.getPower(), robot.frontRightDrive.getPower());
             telemetry.addData("Motor Target Powers", "BL: (%.2f) | BR: (%.2f)", robot.backLeftDrive.getPower(), robot.backRightDrive.getPower());
-            telemetry.addData("Intake Group Power (Feeder Motor/Servo)", "%.2f", intakePower);
+            telemetry.addData("Intake Motor Power", "%.2f", intakePower);
             telemetry.addData("Feeder Servo Position (Commanded)", "%.2f", nectarFeederServoPosition);
             telemetry.addData("Feeder Servo Position (Actual)", "%.2f", robot.nectarFeederServo != null ? robot.nectarFeederServo.getPosition() : -1.0);
             telemetry.addData("Pollen Feeder Servo Position (Commanded)", "%.2f", pollenFeederServoPosition);
