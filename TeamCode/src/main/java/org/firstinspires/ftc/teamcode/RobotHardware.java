@@ -37,7 +37,10 @@ public class RobotHardware {
     // Autonomous) so shooting speed stays consistent across modes. The getter/setter below
     // still allow an individual OpMode to override this with a different target RPM later if
     // ever needed; none currently do.
-    public static final double DEFAULT_SHOOTER_RPM = 25.0;
+
+    // TODO: this is 0 for now but set back to 25 after done testing
+    public static final double DEFAULT_SHOOTER_RPM = 0.0;
+    // TODO:                                         ^^^^
 
     public DcMotor feederMotor = null;
     public Servo   nectarFeederServo = null;
@@ -198,7 +201,7 @@ public class RobotHardware {
     public static final double NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES = 300.0;
 
     /** Converts an angle in degrees of nectarFeederServo rotation to a position delta (0.0-1.0 scale). */
-    public static double nectarfeederServoDegreesToPosition(double degrees) {
+    public static double nectarFeederServoDegreesToPosition(double degrees) {
         return degrees / NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES;
     }
 
