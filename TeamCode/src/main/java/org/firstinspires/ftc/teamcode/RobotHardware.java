@@ -38,9 +38,7 @@ public class RobotHardware {
     // still allow an individual OpMode to override this with a different target RPM later if
     // ever needed; none currently do.
 
-    // TODO: this is 0 for now but set back to 25 after done testing
-    public static final double DEFAULT_SHOOTER_RPM = 0.0;
-    // TODO:                                         ^^^^
+    public static final double DEFAULT_SHOOTER_RPM = 25.0;
 
     public DcMotor feederMotor = null;
     public Servo   nectarFeederServo = null;
@@ -120,7 +118,7 @@ public class RobotHardware {
             pollenFeederServo.setDirection(Servo.Direction.FORWARD);
         }
         if (rampServo != null) {
-            rampServo.setDirection(Servo.Direction.FORWARD);
+            rampServo.setDirection(Servo.Direction.REVERSE);
         }
         if (feederMotor != null) {
             feederMotor.setDirection(DcMotor.Direction.FORWARD);

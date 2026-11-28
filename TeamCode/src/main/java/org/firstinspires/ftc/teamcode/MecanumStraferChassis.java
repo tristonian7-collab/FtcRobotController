@@ -55,10 +55,10 @@ public class MecanumStraferChassis extends LinearOpMode {
     // RobotHardware#init instead.
     // --- Direct PWM Servo Positions ---
     private static final double NECTAR_FEEDER_DEFAULT_PWM = 1;
-    private static final double NECTAR_FEEDER_PRESSED_PWM = 0.75;
-
     private static final double POLLEN_FEEDER_DEFAULT_PWM = 0.5;
-    private static final double POLLEN_FEEDER_PRESSED_PWM = 0.3;
+    private static final double RAMP_DEFAULT_PWM = 0.1;
+    boolean circle = false;
+    boolean lastCircleState = false;
 
     // --- Vision Members ---
     private VisionPortal visionPortal = null;
@@ -90,6 +90,7 @@ public class MecanumStraferChassis extends LinearOpMode {
             robot.setStatusLightColor(INIT_CYCLE_POSITIONS[initColorIndex]);
             robot.setFeederServoPosition(NECTAR_FEEDER_DEFAULT_PWM);
             robot.setPollenFeederServoPosition(POLLEN_FEEDER_DEFAULT_PWM);
+            robot.setRampServoPosition(RAMP_DEFAULT_PWM);
 
             telemetry.addData("Status", "Chassis Initialized. Cycling status light. Ready to drive!");
             telemetry.update();
@@ -132,9 +133,6 @@ public class MecanumStraferChassis extends LinearOpMode {
             }
             robot.setFeederServoPosition(nectarFeederServoPosition);
 
-
-
-
             double pollenFeederServoPosition;
             if (gamepad1.left_trigger > 0.05) {
                 pollenFeederServoPosition = 0.5 - (gamepad1.left_trigger * 0.2);
@@ -143,7 +141,17 @@ public class MecanumStraferChassis extends LinearOpMode {
             }
             robot.setPollenFeederServoPosition(pollenFeederServoPosition);
 
-
+            double rampServoPosition;
+            if (gamepad1.circle && !lastCircleState) {
+                circle = !circle;
+            }
+            lastCircleState = gamepad1.circle;
+            if (circle) {
+                rampServoPosition = 0.65;
+            } else {
+                rampServoPosition = 0.1;
+            }
+            robot.setRampServoPosition(rampServoPosition);
 
 
             robot.setTargetShooterRPM(RobotHardware.DEFAULT_SHOOTER_RPM);
@@ -153,10 +161,9 @@ public class MecanumStraferChassis extends LinearOpMode {
             telemetry.addData("Motor Target Powers", "FL: (%.2f) | FR: (%.2f)", robot.frontLeftDrive.getPower(), robot.frontRightDrive.getPower());
             telemetry.addData("Motor Target Powers", "BL: (%.2f) | BR: (%.2f)", robot.backLeftDrive.getPower(), robot.backRightDrive.getPower());
             telemetry.addData("Intake Motor Power", "%.2f", intakePower);
-            telemetry.addData("Feeder Servo Position (Commanded)", "%.2f", nectarFeederServoPosition);
-            telemetry.addData("Feeder Servo Position (Actual)", "%.2f", robot.nectarFeederServo != null ? robot.nectarFeederServo.getPosition() : -1.0);
-            telemetry.addData("Pollen Feeder Servo Position (Commanded)", "%.2f", pollenFeederServoPosition);
-            telemetry.addData("Pollen Feeder Servo Position (Actual)", "%.2f", robot.pollenFeederServo != null ? robot.pollenFeederServo.getPosition() : -1.0);
+            telemetry.addData("Nectar Feeder Servo Position ", "%.2f", robot.nectarFeederServo != null ? robot.nectarFeederServo.getPosition() : -1.0);
+            telemetry.addData("Pollen Feeder Servo Position )", "%.2f", robot.pollenFeederServo != null ? robot.pollenFeederServo.getPosition() : -1.0);
+            telemetry.addData("Ramp Servo Position", "%.2f", robot.rampServo != null ? robot.rampServo.getPosition() : -1.0);
             telemetry.addData("Target RPM: ", robot.getTargetShooterRPM());
             telemetry.addData("RPMs: ", robot.getMotorRPM());
 
