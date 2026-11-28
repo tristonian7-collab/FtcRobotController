@@ -1,0 +1,355 @@
+package org.firstinspires.ftc.teamcode;
+
+import android.util.Size;
+
+import com.qualcomm.robotcore.hardware.HardwareMap;
+
+import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.matrices.MatrixF;
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
+import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
+import org.firstinspires.ftc.vision.apriltag.AprilTagPoseRaw;
+import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
+import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Camera counterpart to {@link RobotHardware}: owns the {@link VisionPortal} and
+ * {@link AprilTagProcessor} and interprets detections ("QR codes" on the Driver Hub) into plain
+ * values - seen / not seen, code number, alliance, distance and angle to the hive.
+ * <p>
+ * Does not import Telemetry; {@code teamcode.telemetry.VisionTelemetry} renders it.
+ * <p>
+ * The SDK's default tag library is kept deliberately (no {@code setTagLibrary}) because that is
+ * what enables the BioBuzz multi-tag cluster solve.
+ */
+public class RobotVision {
+
+    public enum Alliance { BLUE, RED, NONE }
+
+    // BioBuzz tag IDs, from AprilTagGameDatabase.getBioBuzzTagLibrary() in FTC SDK 12.0.
+    public static final int RED_SCORING_FIRST_ID   = 30;  // 30-33  hive
+    public static final int RED_AUDIENCE_FIRST_ID  = 34;  // 34-37
+    public static final int BLUE_AUDIENCE_FIRST_ID = 38;  // 38-41
+    public static final int BLUE_SCORING_FIRST_ID  = 42;  // 42-45  hive
+    public static final int TAGS_PER_CLUSTER       = 4;
+
+    /** Matches the existing (160/145)*1.02 range calibration. Applied to line of sight. */
+    public static final double DISTANCE_CALIBRATION_SCALE = (160.0 / 145.0) * 1.02;
+
+    // --- Hive geometry ---
+    /** Middle of the 4 tags, in the SDK's cluster frame (inches). From getBioBuzzCluster(). */
+    public static final double HIVE_CENTER_X_IN = 0.0;
+    public static final double HIVE_CENTER_Y_IN = 7.1874;
+    public static final double HIVE_CENTER_Z_IN = -5.622;
+    /**
+     * TODO(user): how much higher the middle of the 4 tags is than the camera lens.
+     * Calibrate from the VISION "live dh if ground=100cm" readout, or compute it as manual hive
+     * tag-centre height minus measured lens height. NaN = not set.
+     */
+    public static final double HIVE_ABOVE_CAMERA_CM = Double.NaN;
+    /** Ground distance used for the live dh calibration readout. */
+    public static final double DH_CALIBRATION_GROUND_CM = 100.0;
+
+    // --- Firing position (status light GREEN) ---
+    /** TODO(user): ground distance with the robot touching the hive wall. NaN = not set. */
+    public static final double FIRING_GROUND_DISTANCE_CM = Double.NaN;
+    /** GREEN when |ground - FIRING_GROUND_DISTANCE_CM| <= this. */
+    public static final double FIRING_TOLERANCE_CM = 10.0;
+
+    /** One visible tag group (or stray single tag), already interpreted. Immutable. */
+    public static final class SeenCode {
+        public final String   name;             // "BLUE SCORING", or "Tag 583" for a single tag
+        public final int      firstId;          // 42; or the single tag's exact ID
+        public final int      lastId;           // 45; equals firstId for a single tag
+        public final int      tagsSeen;         // 1-4 (1 for a single tag)
+        public final int      tagsTotal;        // 4 for a cluster, 1 for a single tag
+        public final Alliance alliance;
+        public final boolean  isHive;           // a SCORING group
+        public final boolean  isCluster;
+        public final boolean  hasPose;          // false while the pose is still null
+        public final double   groundDistanceCm; // -1 if !hasPose or dh unset / unknown
+        public final double   lineOfSightCm;    // -1 if !hasPose
+        public final double   bearingDeg;       // to the middle of the 4 tags
+        public final double   yawDeg;
+
+        SeenCode(String name, int firstId, int lastId, int tagsSeen, int tagsTotal,
+                 Alliance alliance, boolean isHive, boolean isCluster, boolean hasPose,
+                 double groundDistanceCm, double lineOfSightCm, double bearingDeg, double yawDeg) {
+            this.name = name;
+            this.firstId = firstId;
+            this.lastId = lastId;
+            this.tagsSeen = tagsSeen;
+            this.tagsTotal = tagsTotal;
+            this.alliance = alliance;
+            this.isHive = isHive;
+            this.isCluster = isCluster;
+            this.hasPose = hasPose;
+            this.groundDistanceCm = groundDistanceCm;
+            this.lineOfSightCm = lineOfSightCm;
+            this.bearingDeg = bearingDeg;
+            this.yawDeg = yawDeg;
+        }
+    }
+
+    private VisionPortal visionPortal = null;
+    private AprilTagProcessor aprilTag = null;
+
+    private List<SeenCode> seenCodes = Collections.emptyList();
+    private SeenCode bestHive = null;
+    private SeenCode primary = null;
+
+    /** Safe to call unguarded: swallows a missing/unconfigured webcam and stays inert. */
+    public void init(HardwareMap hardwareMap, boolean enableLiveView) {
+        try {
+            aprilTag = new AprilTagProcessor.Builder()
+                    .setDrawAxes(true)
+                    .setDrawCubeProjection(true)
+                    .setDrawTagOutline(true)
+                    .setDrawTagID(true)
+                    .setOutputUnits(DistanceUnit.CM, AngleUnit.DEGREES)
+                    .build();
+
+            // Force decimation to 1.0 for maximum shape sensitivity
+            aprilTag.setDecimation(1.0f);
+
+            VisionPortal.Builder builder = new VisionPortal.Builder()
+                    .setCamera(hardwareMap.get(WebcamName.class, "Webcam 1"))
+                    .addProcessor(aprilTag);
+            if (enableLiveView) {
+                builder.setCameraResolution(new Size(640, 480))
+                        .setStreamFormat(VisionPortal.StreamFormat.MJPEG)
+                        .enableLiveView(true)
+                        .setAutoStopLiveView(false);
+            } else {
+                builder.enableLiveView(false);
+            }
+            visionPortal = builder.build();
+        } catch (Exception e) {
+            aprilTag = null;
+            visionPortal = null;
+        }
+    }
+
+    /** Refreshes the cached snapshot from the processor. Call once per loop. */
+    public void update() {
+        if (aprilTag == null) {
+            seenCodes = Collections.emptyList();
+            bestHive = null;
+            primary = null;
+            return;
+        }
+
+        List<AprilTagDetection> detections = aprilTag.getDetections();
+        List<SeenCode> codes = new ArrayList<>();
+        if (detections != null) {
+            for (AprilTagDetection detection : detections) {
+                SeenCode code = interpret(detection);
+                if (code != null) {
+                    codes.add(code);
+                }
+            }
+        }
+        Collections.sort(codes, (a, b) -> Double.compare(sortKey(a), sortKey(b)));
+
+        SeenCode hive = null;
+        for (SeenCode code : codes) {
+            if (code.isHive) {
+                hive = code; // list is sorted nearest first
+                break;
+            }
+        }
+
+        seenCodes = Collections.unmodifiableList(codes);
+        bestHive = hive;
+        primary = hive != null ? hive : (codes.isEmpty() ? null : codes.get(0));
+    }
+
+    private static double sortKey(SeenCode code) {
+        return code.hasPose ? code.lineOfSightCm : Double.MAX_VALUE;
+    }
+
+    private SeenCode interpret(AprilTagDetection detection) {
+        if (detection instanceof AprilTagClusterDetection) {
+            AprilTagClusterDetection cluster = (AprilTagClusterDetection) detection;
+            String name = cluster.metadata != null ? cluster.metadata.name : "CLUSTER";
+            int firstId = firstIdForClusterName(name);
+            Alliance alliance = allianceForClusterName(name);
+            boolean isHive = firstId == RED_SCORING_FIRST_ID || firstId == BLUE_SCORING_FIRST_ID;
+            int tagsSeen = Math.max(1, Math.round(cluster.percentClusterFound * TAGS_PER_CLUSTER / 100f));
+
+            boolean hasPose = false;
+            double los = -1, ground = -1, bearing = 0, yaw = 0;
+            AprilTagPoseRaw raw = cluster.rawPose;
+            if (raw != null && raw.R != null) {
+                hasPose = true;
+                // 1. Hive centre in camera frame: p = R * m + t (in detection units)
+                double mx = cluster.distanceUnit.fromUnit(DistanceUnit.INCH, HIVE_CENTER_X_IN);
+                double my = cluster.distanceUnit.fromUnit(DistanceUnit.INCH, HIVE_CENTER_Y_IN);
+                double mz = cluster.distanceUnit.fromUnit(DistanceUnit.INCH, HIVE_CENTER_Z_IN);
+                MatrixF r = raw.R;
+                double px = r.get(0, 0) * mx + r.get(0, 1) * my + r.get(0, 2) * mz + raw.x;
+                double py = r.get(1, 0) * mx + r.get(1, 1) * my + r.get(1, 2) * mz + raw.y;
+                double pz = r.get(2, 0) * mx + r.get(2, 1) * my + r.get(2, 2) * mz + raw.z;
+
+                // 2. Angle to hive (same formula the SDK uses for bearing)
+                bearing = Math.toDegrees(Math.atan2(-px, pz));
+                // 3. Line of sight, calibrated
+                double norm = Math.sqrt(px * px + py * py + pz * pz);
+                los = DistanceUnit.CM.fromUnit(cluster.distanceUnit, norm) * DISTANCE_CALIBRATION_SCALE;
+                // 4-5. Ground distance from the height difference
+                ground = groundFromLineOfSight(los);
+                yaw = cluster.ftcPose != null ? cluster.ftcPose.yaw : 0;
+            }
+            return new SeenCode(name, firstId, firstId >= 0 ? firstId + TAGS_PER_CLUSTER - 1 : -1,
+                    tagsSeen, TAGS_PER_CLUSTER, alliance, isHive, true, hasPose,
+                    ground, los, bearing, yaw);
+        }
+
+        if (detection instanceof AprilTagSingleDetection) {
+            AprilTagSingleDetection single = (AprilTagSingleDetection) detection;
+            String name = single.metadata != null ? single.metadata.name : "Tag " + single.id;
+            boolean hasPose = single.rawPose != null;
+            double los = -1, bearing = 0, yaw = 0;
+            if (hasPose) {
+                AprilTagPoseRaw raw = single.rawPose;
+                double norm = Math.sqrt(raw.x * raw.x + raw.y * raw.y + raw.z * raw.z);
+                los = DistanceUnit.CM.fromUnit(single.distanceUnit, norm) * DISTANCE_CALIBRATION_SCALE;
+                bearing = Math.toDegrees(Math.atan2(-raw.x, raw.z));
+                yaw = single.ftcPose != null ? single.ftcPose.yaw : 0;
+            }
+            // A stray single tag has no known height, so no ground distance.
+            return new SeenCode(name, single.id, single.id, 1, 1, Alliance.NONE, false, false,
+                    hasPose, -1, los, bearing, yaw);
+        }
+        return null;
+    }
+
+    private static double groundFromLineOfSight(double lineOfSightCm) {
+        if (Double.isNaN(HIVE_ABOVE_CAMERA_CM) || lineOfSightCm < 0) {
+            return -1;
+        }
+        double sq = lineOfSightCm * lineOfSightCm - HIVE_ABOVE_CAMERA_CM * HIVE_ABOVE_CAMERA_CM;
+        return sq > 0 ? Math.sqrt(sq) : 0.0;
+    }
+
+    private static int firstIdForClusterName(String name) {
+        if (name == null) return -1;
+        switch (name) {
+            case "RED SCORING":   return RED_SCORING_FIRST_ID;
+            case "RED AUDIENCE":  return RED_AUDIENCE_FIRST_ID;
+            case "BLUE AUDIENCE": return BLUE_AUDIENCE_FIRST_ID;
+            case "BLUE SCORING":  return BLUE_SCORING_FIRST_ID;
+            default:              return -1;
+        }
+    }
+
+    private static Alliance allianceForClusterName(String name) {
+        if (name == null) return Alliance.NONE;
+        if (name.startsWith("RED")) return Alliance.RED;
+        if (name.startsWith("BLUE")) return Alliance.BLUE;
+        return Alliance.NONE;
+    }
+
+    // --- Snapshot accessors (never throw, valid even with no camera) ---
+
+    /** All visible groups/tags, nearest first; empty if none. */
+    public List<SeenCode> getSeenCodes() {
+        return seenCodes;
+    }
+
+    /** The reference hive if one is visible, otherwise the closest group of any kind. */
+    public SeenCode getPrimary() {
+        return primary;
+    }
+
+    /** Closest SCORING group (red or blue); null if none. */
+    public SeenCode getBestHive() {
+        return bestHive;
+    }
+
+    /** True if any group or tag at all is in view. */
+    public boolean isCodeSeen() {
+        return !seenCodes.isEmpty();
+    }
+
+    public boolean isHiveSeen() {
+        return bestHive != null;
+    }
+
+    /** Ground distance to the closest hive, or -1 if none / not calibrated. */
+    public double getDistanceToHiveCm() {
+        return bestHive != null ? bestHive.groundDistanceCm : -1;
+    }
+
+    /** Angle to the middle of the closest hive's 4 tags; 0 if none. */
+    public double getAngleToHiveDeg() {
+        return bestHive != null ? bestHive.bearingDeg : 0;
+    }
+
+    public static boolean isDhCalibrated() {
+        return !Double.isNaN(HIVE_ABOVE_CAMERA_CM);
+    }
+
+    public static boolean isFiringDistanceCalibrated() {
+        return !Double.isNaN(FIRING_GROUND_DISTANCE_CM);
+    }
+
+    /** Both dh and the firing distance are set. */
+    public boolean isCalibrated() {
+        return isDhCalibrated() && isFiringDistanceCalibrated();
+    }
+
+    /**
+     * Signed offset from the firing distance (positive = too far), or NaN if not calibrated or
+     * no hive pose is available.
+     */
+    public double getFiringErrorCm() {
+        if (!isCalibrated() || bestHive == null || bestHive.groundDistanceCm < 0) {
+            return Double.NaN;
+        }
+        return bestHive.groundDistanceCm - FIRING_GROUND_DISTANCE_CM;
+    }
+
+    /** Calibrated, hive seen, and within FIRING_TOLERANCE_CM of the firing distance. */
+    public boolean isAtFiringPosition() {
+        double error = getFiringErrorCm();
+        return !Double.isNaN(error) && Math.abs(error) <= FIRING_TOLERANCE_CM;
+    }
+
+    /**
+     * Live height difference assuming the robot is exactly DH_CALIBRATION_GROUND_CM from the
+     * closest hive along the floor: sqrt(lineOfSight^2 - ground^2). NaN if unavailable.
+     */
+    public double getLiveDhAtCalibrationCm() {
+        if (bestHive == null || !bestHive.hasPose) {
+            return Double.NaN;
+        }
+        double sq = bestHive.lineOfSightCm * bestHive.lineOfSightCm
+                - DH_CALIBRATION_GROUND_CM * DH_CALIBRATION_GROUND_CM;
+        return sq > 0 ? Math.sqrt(sq) : Double.NaN;
+    }
+
+    public boolean isCameraAvailable() {
+        return visionPortal != null && aprilTag != null;
+    }
+
+    /** Camera state, or null if no camera is configured. */
+    public VisionPortal.CameraState getCameraState() {
+        return visionPortal != null ? visionPortal.getCameraState() : null;
+    }
+
+    public void close() {
+        if (visionPortal != null) {
+            visionPortal.close();
+            visionPortal = null;
+        }
+        aprilTag = null;
+    }
+}

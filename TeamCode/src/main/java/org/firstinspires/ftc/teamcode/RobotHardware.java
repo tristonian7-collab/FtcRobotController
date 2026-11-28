@@ -1,11 +1,13 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 /**
@@ -16,8 +18,42 @@ import com.qualcomm.robotcore.util.Range;
  * Usage: create one instance per OpMode and call {@link #init(HardwareMap)} at the top of
  * {@code runOpMode()}, then reference the public fields (or the helper methods below) instead
  * of mapping hardware manually.
+ * <p>
+ * This class only actuates hardware and exposes getters. It deliberately has no telemetry or
+ * logging code: the STATE view in {@code teamcode.telemetry.StateTelemetry} reads the getters
+ * below, and OpModes write their own command-log lines.
  */
 public class RobotHardware {
+
+    // --- Time-based drive calibration (single source of truth, shared by every Autonomous) ---
+    public static final double DRIVE_SPEED = 0.5;
+    public static final double CM_PER_SECOND = 71.33; // 214cm / 3.0s
+
+    // Calibration for straight line
+    public static final double LEFT_P_SCALE = 0.959;
+    public static final double RIGHT_P_SCALE = 1.00;
+
+    // Ramping constants to fix jerk and drift
+    public static final long RAMP_UP_TIME_MS = 500;
+    public static final long RAMP_DOWN_TIME_MS = 500;
+
+    // Compensation offsets
+    public static final double START_COMPENSATION = 0.0;
+    public static final double STOP_COMPENSATION = 0.08;
+
+    // Turn calibration: TURN_SPEED for TURN_SECONDS = 90 degrees
+    public static final double TURN_SPEED = 0.33;
+    public static final double TURN_SECONDS = 1.0;
+
+    // OpMode used by the blocking drive helpers for opModeIsActive()/idle(), plus an optional
+    // hook run on every iteration of those blocking loops (e.g. to refresh telemetry and poll
+    // the view toggle). Both are optional; see attach() and setLoopHook().
+    private LinearOpMode opMode = null;
+    private Runnable loopHook = null;
+
+    // Last-commanded status light PWM (servos can't be read back meaningfully), reported by
+    // the STATE view.
+    private double statusLightPosition = Double.NaN;
 
     // --- Drivetrain (4-motor Mecanum chassis) ---
     public DcMotor frontLeftDrive  = null;
@@ -138,6 +174,47 @@ public class RobotHardware {
         }
     }
 
+    /**
+     * Attaches the running OpMode so the blocking drive helpers ({@link #moveForward(double)}
+     * etc.) can check {@code opModeIsActive()} and yield with {@code idle()}.
+     */
+    public void attach(LinearOpMode opMode) {
+        this.opMode = opMode;
+    }
+
+    /**
+     * Sets a callback run on every iteration of the blocking drive/wait loops in this class, so
+     * the OpMode can keep its telemetry and view toggle responsive during long drive legs.
+     * Pass null to clear.
+     */
+    public void setLoopHook(Runnable hook) {
+        this.loopHook = hook;
+    }
+
+    private boolean isActive() {
+        return opMode == null || opMode.opModeIsActive();
+    }
+
+    private void tick() {
+        if (loopHook != null) {
+            loopHook.run();
+        }
+        if (opMode != null) {
+            opMode.idle();
+        }
+    }
+
+    /**
+     * Blocks for {@code ms} milliseconds while the OpMode is active, running the loop hook every
+     * iteration. Replacement for {@code sleep()} that keeps the Driver Hub responsive.
+     */
+    public void pause(long ms) {
+        ElapsedTime timer = new ElapsedTime();
+        while (isActive() && timer.milliseconds() < ms) {
+            tick();
+        }
+    }
+
     public double getMotorRevs() {
         return ticksPerRev > 0 ? shooter.getCurrentPosition() / ticksPerRev : 0;
     }
@@ -181,6 +258,131 @@ public class RobotHardware {
         backRightDrive.setPower(0);
     }
 
+    public double getFrontLeftPower()  { return frontLeftDrive  != null ? frontLeftDrive.getPower()  : 0.0; }
+    public double getFrontRightPower() { return frontRightDrive != null ? frontRightDrive.getPower() : 0.0; }
+    public double getBackLeftPower()   { return backLeftDrive   != null ? backLeftDrive.getPower()   : 0.0; }
+    public double getBackRightPower()  { return backRightDrive  != null ? backRightDrive.getPower()  : 0.0; }
+
+    // --- Time-based drive legs (ramped), shared by every Autonomous ---
+
+    /** Drives forward {@code distanceCm} using the time-based calibration. Blocks until done. */
+    public void moveForward(double distanceCm) {
+        driveStraight(distanceCm, DRIVE_SPEED);
+    }
+
+    /** Drives backward {@code distanceCm} using the time-based calibration. Blocks until done. */
+    public void moveBackward(double distanceCm) {
+        driveStraight(distanceCm, -DRIVE_SPEED);
+    }
+
+    /** Strafes right {@code distanceCm} (positive strafe = right, per driveMecanum). Blocks. */
+    public void moveRight(double distanceCm) {
+        strafe(distanceCm, DRIVE_SPEED);
+    }
+
+    /** Strafes left {@code distanceCm} (negative strafe = left, per driveMecanum). Blocks. */
+    public void moveLeft(double distanceCm) {
+        strafe(distanceCm, -DRIVE_SPEED);
+    }
+
+    /** Turns left in place by approximately {@code degrees}, then settles 200 ms. */
+    public void turnLeft(double degrees) {
+        frontLeftDrive.setPower(-TURN_SPEED);
+        frontRightDrive.setPower(TURN_SPEED);
+        backLeftDrive.setPower(-TURN_SPEED);
+        backRightDrive.setPower(TURN_SPEED);
+        pause((long) ((degrees / 90.0) * TURN_SECONDS * 1000));
+        stopDrive();
+        pause(200);
+    }
+
+    /** Turns right in place by approximately {@code degrees}, then settles 200 ms. */
+    public void turnRight(double degrees) {
+        frontLeftDrive.setPower(TURN_SPEED);
+        frontRightDrive.setPower(-TURN_SPEED);
+        backLeftDrive.setPower(TURN_SPEED);
+        backRightDrive.setPower(-TURN_SPEED);
+        pause((long) ((degrees / 90.0) * TURN_SECONDS * 1000));
+        stopDrive();
+        pause(200);
+    }
+
+    private long steadyStateMs(double distanceCm) {
+        double timeSeconds = distanceCm / CM_PER_SECOND;
+        return (long) ((timeSeconds * 1000) - RAMP_UP_TIME_MS - RAMP_DOWN_TIME_MS);
+    }
+
+    private void driveStraight(double distanceCm, double power) {
+        // 1. Ramp up
+        startMoving(power);
+        // 2. Constant speed
+        long steady = steadyStateMs(distanceCm);
+        if (steady > 0) {
+            pause(steady);
+        }
+        // 3. Ramp down
+        stopMoving(power);
+    }
+
+    private void strafe(double distanceCm, double strafePower) {
+        startStrafing(strafePower);
+        long steady = steadyStateMs(distanceCm);
+        if (steady > 0) {
+            pause(steady);
+        }
+        stopStrafing(strafePower);
+    }
+
+    private void startMoving(double targetPower) {
+        ElapsedTime rampTimer = new ElapsedTime();
+        while (isActive() && rampTimer.milliseconds() < RAMP_UP_TIME_MS) {
+            double ratio = rampTimer.milliseconds() / RAMP_UP_TIME_MS;
+            setPowerWithSteer(targetPower * ratio, START_COMPENSATION * ratio);
+            if (loopHook != null) loopHook.run();
+        }
+        setPowerWithSteer(targetPower, 0);
+    }
+
+    private void stopMoving(double startingPower) {
+        ElapsedTime rampTimer = new ElapsedTime();
+        while (isActive() && rampTimer.milliseconds() < RAMP_DOWN_TIME_MS) {
+            double ratio = 1.0 - (rampTimer.milliseconds() / RAMP_DOWN_TIME_MS);
+            setPowerWithSteer(startingPower * ratio, STOP_COMPENSATION * ratio);
+            if (loopHook != null) loopHook.run();
+        }
+        stopDrive();
+    }
+
+    private void startStrafing(double targetStrafePower) {
+        ElapsedTime rampTimer = new ElapsedTime();
+        while (isActive() && rampTimer.milliseconds() < RAMP_UP_TIME_MS) {
+            double ratio = rampTimer.milliseconds() / RAMP_UP_TIME_MS;
+            driveMecanum(0.0, targetStrafePower * ratio, 0.0);
+            if (loopHook != null) loopHook.run();
+        }
+        driveMecanum(0.0, targetStrafePower, 0.0);
+    }
+
+    private void stopStrafing(double startingPower) {
+        ElapsedTime rampTimer = new ElapsedTime();
+        while (isActive() && rampTimer.milliseconds() < RAMP_DOWN_TIME_MS) {
+            double ratio = 1.0 - (rampTimer.milliseconds() / RAMP_DOWN_TIME_MS);
+            driveMecanum(0.0, startingPower * ratio, 0.0);
+            if (loopHook != null) loopHook.run();
+        }
+        stopDrive();
+    }
+
+    private void setPowerWithSteer(double power, double steer) {
+        double leftPower = (power - steer) * LEFT_P_SCALE;
+        double rightPower = (power + steer) * RIGHT_P_SCALE;
+
+        frontLeftDrive.setPower(Range.clip(leftPower, -1.0, 1.0));
+        frontRightDrive.setPower(Range.clip(rightPower, -1.0, 1.0));
+        backLeftDrive.setPower(Range.clip(leftPower, -1.0, 1.0));
+        backRightDrive.setPower(Range.clip(rightPower, -1.0, 1.0));
+    }
+
     /**
      * Sets power for the intake group (feederMotor).
      * nectarFeederServo is a separate ranged (positional) gate servo controlled via
@@ -191,6 +393,20 @@ public class RobotHardware {
             feederMotor.setPower(power);
         }
     }
+
+    public void startIntake() { setIntakePower(1.0); }
+    public void stopIntake()  { setIntakePower(0.0); }
+
+    /** Returns the intake (feederMotor) power, or 0.0 if the motor isn't present. */
+    public double getIntakePower() {
+        return feederMotor != null ? feederMotor.getPower() : 0.0;
+    }
+
+    public boolean isIntakePresent()      { return feederMotor != null; }
+    public boolean isNectarGatePresent()  { return nectarFeederServo != null; }
+    public boolean isPollenGatePresent()  { return pollenFeederServo != null; }
+    public boolean isRampPresent()        { return rampServo != null; }
+    public boolean isStatusLightPresent() { return statusLight != null; }
 
     // nectarFeederServo is a ranged (positional) servo spanning FEEDER_SERVO_FULL_RANGE_DEGREES degrees
     // of physical rotation across its full position range (0.0 = 0 degrees, 1.0 = full range).
@@ -214,6 +430,29 @@ public class RobotHardware {
         return nectarFeederServo != null ? nectarFeederServo.getPosition() : 0.0;
     }
 
+    // --- Nectar gate named positions (used by the Autonomous OpModes) ---
+    // "Closed" is the bottom/resting position; "open" is NECTAR_GATE_OPEN_DEGREES above it.
+    // TODO: Calibrate NECTAR_GATE_DEGREES_PER_SECOND to the actual servo's spec.
+    public static final double NECTAR_GATE_CLOSED_POSITION = 0.0;
+    public static final double NECTAR_GATE_OPEN_DEGREES = 90.0;
+    public static final double NECTAR_GATE_DEGREES_PER_SECOND = 300.0;
+    public static final double NECTAR_GATE_OPEN_POSITION =
+            NECTAR_GATE_CLOSED_POSITION + nectarfeederServoDegreesToPosition(NECTAR_GATE_OPEN_DEGREES);
+    /** Estimated time for the gate to travel closed to open. */
+    public static final long NECTAR_GATE_OPEN_DURATION_MS =
+            (long) (NECTAR_GATE_OPEN_DEGREES / NECTAR_GATE_DEGREES_PER_SECOND * 1000);
+    // End-of-auto nudge: up this many degrees from open, then back down.
+    public static final double NECTAR_GATE_NUDGE_DEGREES = 25.0;
+    public static final double NECTAR_GATE_NUDGE_POSITION =
+            NECTAR_GATE_OPEN_POSITION + nectarfeederServoDegreesToPosition(NECTAR_GATE_NUDGE_DEGREES);
+    public static final long NECTAR_GATE_NUDGE_DURATION_MS =
+            (long) (NECTAR_GATE_NUDGE_DEGREES / NECTAR_GATE_DEGREES_PER_SECOND * 1000);
+
+    public void openNectarGate()     { setFeederServoPosition(NECTAR_GATE_OPEN_POSITION); }
+    public void closeNectarGate()    { setFeederServoPosition(NECTAR_GATE_CLOSED_POSITION); }
+    public void nudgeNectarGateUp()  { setFeederServoPosition(NECTAR_GATE_NUDGE_POSITION); }
+    public void restoreNectarGate()  { setFeederServoPosition(NECTAR_GATE_OPEN_POSITION); }
+
     // pollenFeederServo is a separate ranged (positional) gate servo, same style as nectarFeederServo
     // above, spanning POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES degrees of physical rotation across
     // its full position range (0.0 = 0 degrees, 1.0 = full range).
@@ -231,6 +470,18 @@ public class RobotHardware {
     public double getPollenFeederServoPosition() {
         return pollenFeederServo != null ? pollenFeederServo.getPosition() : 0.0;
     }
+
+    // --- Pollen feeder named positions (used by the Autonomous OpModes) ---
+    // Rests at 120 degrees, pressed down to 20 degrees.
+    public static final double POLLEN_FEEDER_RESTING_DEGREES = 120.0;
+    public static final double POLLEN_FEEDER_PRESSED_DEGREES = 20.0;
+    public static final double POLLEN_FEEDER_RESTING_POSITION =
+            POLLEN_FEEDER_RESTING_DEGREES / POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES;
+    public static final double POLLEN_FEEDER_PRESSED_POSITION =
+            POLLEN_FEEDER_PRESSED_DEGREES / POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES;
+
+    public void pressPollenFeeder()   { setPollenFeederServoPosition(POLLEN_FEEDER_PRESSED_POSITION); }
+    public void releasePollenFeeder() { setPollenFeederServoPosition(POLLEN_FEEDER_RESTING_POSITION); }
 
     // rampFeederServo is a ranged (positional) servo spanning FEEDER_SERVO_FULL_RANGE_DEGREES degrees
     // of physical rotation across its full position range (0.0 = 0 degrees, 1.0 = full range).
@@ -273,6 +524,9 @@ public class RobotHardware {
         return targetShooterRPM;
     }
 
+    public void startShooter() { setTargetShooterRPM(DEFAULT_SHOOTER_RPM); }
+    public void stopShooter()  { setTargetShooterRPM(0.0); }
+
     // --- Status Light (goBilda SKU: 3118-0808-0002 on Servo Port 1, "statusLight") ---
     // Full Range Servo config PWM pulse width positions:
     // 0.999 = Solid White
@@ -283,9 +537,15 @@ public class RobotHardware {
     public static final double STATUS_LIGHT_RED   = 0.278;
 
     public void setStatusLightColor(double position) {
+        statusLightPosition = position;
         if (statusLight != null) {
             statusLight.setPosition(position);
         }
+    }
+
+    /** Last-commanded status light PWM position, or NaN if never set. */
+    public double getStatusLightPosition() {
+        return statusLightPosition;
     }
 
     public void setStatusLightWhite() {
