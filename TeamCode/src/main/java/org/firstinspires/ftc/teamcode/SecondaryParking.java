@@ -14,20 +14,22 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  *    watch for an AprilTag ("code") for up to APRILTAG_WAIT_SECONDS.
  * 2. If any code is seen in that window (hive, audience group, or stray single tag):
  *    a. Open the gate and start the intake spinning, wait GATE_OPEN_WAIT_SECONDS, then do the
- *       initial backward movement (PRE_SHOT_FORWARD_CM), closing the gate right as that
- *       movement begins.
- *    b. Do the rest of the approach movement - left PRE_SHOT_STRAFE_CM, forward
- *       PRE_SHOT_FORWARD_CM (undoing the backward leg), then right PRE_SHOT_STRAFE_CM (undoing
- *       the strafe) - to return to the exact spot the code was first seen at. The intake keeps
- *       running continuously through all of this.
- *    c. Once back at the original position, open the gate again, then nudge backward
- *       RETURN_POSITION_NUDGE_CM and forward the same distance, then fire the shooter.
+ *       initial backward movement, closing the gate right as that movement begins.
+ *    b. Do the rest of the approach movement - left, forward (undoing the backward leg), then
+ *       right (undoing the strafe) - to return to the exact spot the code was first seen at.
+ *       The intake keeps running continuously through all of this.
+ *    c. Once back at the original position, open the gate again, then nudge backward and
+ *       forward the same distance, then fire the shooter.
  *    d. Run the parking movement.
  * 3. If no code is seen (including if the webcam isn't mounted/configured), skip the approach
  *    maneuver and firing entirely and just run the parking movement - 60cm backward, then
  *    180cm to the left.
  * <p>
  * All Driver Hub output goes through {@link RobotTelemetry}; R1/L1 cycle the views at any time.
+ * <p>
+ * FILE RULE: Movement distances are NOT declared as constants at the top of this file. Each
+ * distance lives in a local variable declared right next to the movement that uses it, so the
+ * path can be read (and tuned) top-to-bottom in one place.
  */
 @Autonomous(name = "secondaryparking", group = "StarterBot")
 public class SecondaryParking extends LinearOpMode {
@@ -39,12 +41,7 @@ public class SecondaryParking extends LinearOpMode {
     // How long to run the intake/feeder group once we decide to fire.
     public static final double SHOOT_DURATION_SECONDS = 3.0;
 
-    // Pre-shot approach maneuver distances.
-    public static final double PRE_SHOT_FORWARD_CM = 30.0;
-    public static final double PRE_SHOT_STRAFE_CM = 20.0;
-
-    // Once back at the original position, nudge back this far and then forward the same distance.
-    public static final double RETURN_POSITION_NUDGE_CM = 10.0;
+    // NOTE: Movement distances are intentionally NOT defined here - see FILE RULE above.
 
     // How long to wait after opening the gate before starting the initial movement.
     public static final double GATE_OPEN_WAIT_SECONDS = 5.0;
@@ -115,36 +112,42 @@ public class SecondaryParking extends LinearOpMode {
                 robot.startIntake();
                 pause((long) (GATE_OPEN_WAIT_SECONDS * 1000));
 
-                log.add("Pre-shot: backward %.0fcm, gate closing", PRE_SHOT_FORWARD_CM);
+                double preShotBackwardCm = 30.0;
+                log.add("Pre-shot: backward %.0fcm, gate closing", preShotBackwardCm);
                 robot.closeNectarGate();
-                robot.moveBackward(PRE_SHOT_FORWARD_CM);
+                robot.moveBackward(preShotBackwardCm);
                 robot.stopDrive();
 
-                log.add("Pre-shot: left %.0fcm", PRE_SHOT_STRAFE_CM);
-                robot.moveLeft(PRE_SHOT_STRAFE_CM);
-                robot.stopDrive();
-                pause(250);
-
-                log.add("Pre-shot: forward %.0fcm", PRE_SHOT_FORWARD_CM);
-                robot.moveForward(PRE_SHOT_FORWARD_CM);
+                double preShotLeftCm = 20.0;
+                log.add("Pre-shot: left %.0fcm", preShotLeftCm);
+                robot.moveLeft(preShotLeftCm);
                 robot.stopDrive();
                 pause(250);
 
-                log.add("Return: right %.0fcm", PRE_SHOT_STRAFE_CM);
-                robot.moveRight(PRE_SHOT_STRAFE_CM);
+                double preShotForwardCm = 30.0; // undoes the backward leg
+                log.add("Pre-shot: forward %.0fcm", preShotForwardCm);
+                robot.moveForward(preShotForwardCm);
+                robot.stopDrive();
+                pause(250);
+
+                double returnRightCm = 20.0; // undoes the left strafe
+                log.add("Return: right %.0fcm", returnRightCm);
+                robot.moveRight(returnRightCm);
                 robot.stopDrive();
                 pause(250);
 
                 log.add("Gate open");
                 robot.openNectarGate();
 
-                log.add("Nudge: back %.0fcm", RETURN_POSITION_NUDGE_CM);
-                robot.moveBackward(RETURN_POSITION_NUDGE_CM);
+                double nudgeBackCm = 10.0;
+                log.add("Nudge: back %.0fcm", nudgeBackCm);
+                robot.moveBackward(nudgeBackCm);
                 robot.stopDrive();
                 pause(250);
 
-                log.add("Nudge: forward %.0fcm", RETURN_POSITION_NUDGE_CM);
-                robot.moveForward(RETURN_POSITION_NUDGE_CM);
+                double nudgeForwardCm = 10.0; // undoes the nudge back
+                log.add("Nudge: forward %.0fcm", nudgeForwardCm);
+                robot.moveForward(nudgeForwardCm);
                 robot.stopDrive();
                 pause(250);
 
@@ -160,13 +163,15 @@ public class SecondaryParking extends LinearOpMode {
             robot.releasePollenFeeder();
 
             ui.setHeader("secondaryparking: parking");
-            log.add("Park: backward 60cm");
-            robot.moveBackward(60.0);
+            double parkBackwardCm = 60.0;
+            log.add("Park: backward %.0fcm", parkBackwardCm);
+            robot.moveBackward(parkBackwardCm);
             robot.stopDrive();
             pause(250);
 
-            log.add("Park: left 180cm");
-            robot.moveLeft(180.0);
+            double parkLeftCm = 180.0;
+            log.add("Park: left %.0fcm", parkLeftCm);
+            robot.moveLeft(parkLeftCm);
             robot.stopDrive();
 
             log.add("Done");
