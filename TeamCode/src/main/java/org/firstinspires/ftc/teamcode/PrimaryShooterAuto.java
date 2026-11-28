@@ -29,9 +29,9 @@ public class PrimaryShooterAuto extends LinearOpMode {
 
     // How long the gate is held closed before opening (also used as an INIT delay so the gate
     // does not snap closed the instant the OpMode is INIT'd).
-    public static final long FEEDER_SERVO_BOTTOM_WAIT_MS = 4000;
+    public static final long FEEDER_SERVO_BOTTOM_WAIT_MS = 2000;
 
-    public static final double FEED_DURATION_SECONDS = 10.0;
+    public static final double FEED_DURATION_SECONDS = 6.0;
     // ----------------------------
 
     private final RobotHardware robot = new RobotHardware();
