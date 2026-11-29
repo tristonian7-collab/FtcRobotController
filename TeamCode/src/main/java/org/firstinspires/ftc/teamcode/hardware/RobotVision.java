@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode;
+package org.firstinspires.ftc.teamcode.hardware;
 
 import android.util.Size;
 
@@ -28,20 +28,30 @@ import java.util.List;
  * <p>
  * The SDK's default tag library is kept deliberately (no {@code setTagLibrary}) because that is
  * what enables the BioBuzz multi-tag cluster solve.
+ * <p>
+ * Every BioBuzz group (SCORING and AUDIENCE, IDs 30-45) is mounted on a hive face, so any of
+ * them counts as a hive for distance / angle.
  */
 public class RobotVision {
 
     public enum Alliance { BLUE, RED, NONE }
 
     // BioBuzz tag IDs, from AprilTagGameDatabase.getBioBuzzTagLibrary() in FTC SDK 12.0.
-    public static final int RED_SCORING_FIRST_ID   = 30;  // 30-33  hive
+    // All four groups are on a hive.
+    public static final int RED_SCORING_FIRST_ID   = 30;  // 30-33
     public static final int RED_AUDIENCE_FIRST_ID  = 34;  // 34-37
     public static final int BLUE_AUDIENCE_FIRST_ID = 38;  // 38-41
-    public static final int BLUE_SCORING_FIRST_ID  = 42;  // 42-45  hive
+    public static final int BLUE_SCORING_FIRST_ID  = 42;  // 42-45
     public static final int TAGS_PER_CLUSTER       = 4;
 
     /** Matches the existing (160/145)*1.02 range calibration. Applied to line of sight. */
     public static final double DISTANCE_CALIBRATION_SCALE = (160.0 / 145.0) * 1.02;
+
+    /**
+     * Logitech C920 16:9 mode = full sensor width (4:3 modes like 640x480 crop the sides).
+     * The SDK has built-in C920 calibration for 864x480. Use 1280x720 only with decimation >= 2.
+     */
+    public static final Size CAMERA_RESOLUTION = new Size(864, 480);
 
     // --- Hive geometry ---
     /** Middle of the 4 tags, in the SDK's cluster frame (inches). From getBioBuzzCluster(). */
@@ -71,7 +81,7 @@ public class RobotVision {
         public final int      tagsSeen;         // 1-4 (1 for a single tag)
         public final int      tagsTotal;        // 4 for a cluster, 1 for a single tag
         public final Alliance alliance;
-        public final boolean  isHive;           // a SCORING group
+        public final boolean  isHive;           // any BioBuzz group (all are on a hive)
         public final boolean  isCluster;
         public final boolean  hasPose;          // false while the pose is still null
         public final double   groundDistanceCm; // -1 if !hasPose or dh unset / unknown
@@ -119,16 +129,15 @@ public class RobotVision {
             // Force decimation to 1.0 for maximum shape sensitivity
             aprilTag.setDecimation(1.0f);
 
+            // Resolution is set regardless of live view so pose math is identical either way.
             VisionPortal.Builder builder = new VisionPortal.Builder()
                     .setCamera(hardwareMap.get(WebcamName.class, "Webcam 1"))
-                    .addProcessor(aprilTag);
+                    .setCameraResolution(CAMERA_RESOLUTION)
+                    .setStreamFormat(VisionPortal.StreamFormat.MJPEG)
+                    .addProcessor(aprilTag)
+                    .enableLiveView(enableLiveView);
             if (enableLiveView) {
-                builder.setCameraResolution(new Size(640, 480))
-                        .setStreamFormat(VisionPortal.StreamFormat.MJPEG)
-                        .enableLiveView(true)
-                        .setAutoStopLiveView(false);
-            } else {
-                builder.enableLiveView(false);
+                builder.setAutoStopLiveView(false);
             }
             visionPortal = builder.build();
         } catch (Exception e) {
@@ -181,7 +190,7 @@ public class RobotVision {
             String name = cluster.metadata != null ? cluster.metadata.name : "CLUSTER";
             int firstId = firstIdForClusterName(name);
             Alliance alliance = allianceForClusterName(name);
-            boolean isHive = firstId == RED_SCORING_FIRST_ID || firstId == BLUE_SCORING_FIRST_ID;
+            boolean isHive = firstId >= 0; // every known BioBuzz group is a hive face
             int tagsSeen = Math.max(1, Math.round(cluster.percentClusterFound * TAGS_PER_CLUSTER / 100f));
 
             boolean hasPose = false;
@@ -269,7 +278,7 @@ public class RobotVision {
         return primary;
     }
 
-    /** Closest SCORING group (red or blue); null if none. */
+    /** Closest hive group (any BioBuzz group, red or blue); null if none. */
     public SeenCode getBestHive() {
         return bestHive;
     }

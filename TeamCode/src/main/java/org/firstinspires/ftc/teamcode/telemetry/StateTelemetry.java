@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode.telemetry;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.teamcode.RobotHardware;
+import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 
 import java.util.Locale;
 
@@ -31,7 +31,7 @@ public class StateTelemetry implements TelemetryView {
         telemetry.addData("Ramp Servo", robot.isRampPresent()
                 ? describeRamp(robot.getRampServoPosition(), robot.getRampDegrees()) : "NOT FOUND");
         telemetry.addData("Intake", robot.isIntakePresent()
-                ? String.format(Locale.US, "%.2f", robot.getIntakePower()) : "NOT FOUND");
+                ? describeIntake(robot.getIntakePower()) : "NOT FOUND");
         telemetry.addData("Drive FL/FR", "%+.2f | %+.2f",
                 robot.getFrontLeftPower(), robot.getFrontRightPower());
         telemetry.addData("Drive BL/BR", "%+.2f | %+.2f",
@@ -60,18 +60,23 @@ public class StateTelemetry implements TelemetryView {
 
     private static String describePollenGate(double position, double degrees) {
         String label;
-        if (near(position, RobotHardware.POLLEN_FEEDER_RESTING_POSITION)) label = "RESTING";
-        else if (near(position, RobotHardware.POLLEN_FEEDER_PRESSED_POSITION)) label = "PRESSED";
+        if (near(position, RobotHardware.POLLEN_FEEDER_RESTING_POSITION)) label = "CLOSED";
+        else if (near(position, RobotHardware.POLLEN_FEEDER_PRESSED_POSITION)) label = "OPEN";
         else label = "PARTIAL";
         return withAngle(label, degrees);
     }
 
     private static String describeRamp(double position, double degrees) {
         String label;
-        if (near(position, RobotHardware.RAMP_STOWED_POSITION)) label = "STOWED";
-        else if (near(position, RobotHardware.RAMP_DEPLOYED_POSITION)) label = "DEPLOYED";
+        if (near(position, RobotHardware.RAMP_STOWED_POSITION)) label = "CLOSED";
+        else if (near(position, RobotHardware.RAMP_DEPLOYED_POSITION)) label = "OPEN";
         else label = "PARTIAL";
         return withAngle(label, degrees);
+    }
+
+    /** e.g. "ON (1.00)" / "OFF (0.00)". */
+    private static String describeIntake(double power) {
+        return String.format(Locale.US, "%s (%.2f)", Math.abs(power) > 1e-3 ? "ON" : "OFF", power);
     }
 
     private static String describeLight(double position) {

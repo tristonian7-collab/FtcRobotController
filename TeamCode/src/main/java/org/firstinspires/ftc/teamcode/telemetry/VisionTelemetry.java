@@ -1,15 +1,15 @@
 package org.firstinspires.ftc.teamcode.telemetry;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.teamcode.RobotVision;
+import org.firstinspires.ftc.teamcode.hardware.RobotVision;
 import org.firstinspires.ftc.vision.VisionPortal;
 
 import java.util.List;
 import java.util.Locale;
 
 /**
- * VISION view: formats {@link RobotVision} getters. "Code" = AprilTag group, "hive" = SCORING
- * group, matching the drive team's wording on the Driver Hub.
+ * VISION view: formats {@link RobotVision} getters. "Code" = AprilTag group, "hive" = any BioBuzz
+ * group (SCORING or AUDIENCE), matching the drive team's wording on the Driver Hub.
  */
 public class VisionTelemetry implements TelemetryView {
 

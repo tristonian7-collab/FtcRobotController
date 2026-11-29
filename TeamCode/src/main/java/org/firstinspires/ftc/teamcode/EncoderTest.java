@@ -3,6 +3,8 @@ package org.firstinspires.ftc.teamcode;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
+
 @TeleOp
 public class EncoderTest extends OpMode {
     RobotHardware test = new RobotHardware();

@@ -4,6 +4,8 @@ import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
+import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
+import org.firstinspires.ftc.teamcode.hardware.RobotVision;
 import org.firstinspires.ftc.teamcode.telemetry.CommandLog;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 
@@ -14,7 +16,7 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  *    watch for an AprilTag ("code") for up to APRILTAG_WAIT_SECONDS.
  * 2. If any code is seen in that window (hive, audience group, or stray single tag):
  *    a. Open the gate and start the intake spinning, wait GATE_OPEN_WAIT_SECONDS, then do the
- *       initial backward movement, closing the gate right as that movement begins.
+   *       initial backward movement, closing the gate right as that movement begins.
  *    b. Do the rest of the approach movement - left, forward (undoing the backward leg), then
  *       right (undoing the strafe) - to return to the exact spot the code was first seen at.
  *       The intake keeps running continuously through all of this.

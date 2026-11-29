@@ -3,8 +3,8 @@ package org.firstinspires.ftc.teamcode.telemetry;
 import com.qualcomm.robotcore.hardware.Gamepad;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.teamcode.RobotHardware;
-import org.firstinspires.ftc.teamcode.RobotVision;
+import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
+import org.firstinspires.ftc.teamcode.hardware.RobotVision;
 
 import java.util.EnumMap;
 import java.util.Locale;
