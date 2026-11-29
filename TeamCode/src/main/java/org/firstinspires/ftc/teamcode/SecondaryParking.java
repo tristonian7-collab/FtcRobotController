@@ -12,20 +12,27 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 /**
  * Autonomous OpMode named "secondaryparking".
  * Logic:
- * 1. Power up the shooter flywheel (spin-up only - gate stays closed, nothing fires) and
- *    watch for an AprilTag ("code") for up to APRILTAG_WAIT_SECONDS.
+ * 1. Ramp UP (stowed) during INIT. On PLAY, spin up the shooter flywheel (gate stays closed,
+ *    nothing fires) and watch for an AprilTag ("code") for up to APRILTAG_WAIT_SECONDS.
  * 2. If any code is seen in that window (hive, audience group, or stray single tag):
- *    a. Open the gate and start the intake spinning, wait GATE_OPEN_WAIT_SECONDS, then do the
-   *       initial backward movement, closing the gate right as that movement begins.
- *    b. Do the rest of the approach movement - left, forward (undoing the backward leg), then
- *       right (undoing the strafe) - to return to the exact spot the code was first seen at.
- *       The intake keeps running continuously through all of this.
- *    c. Once back at the original position, open the gate again, then nudge backward and
- *       forward the same distance, then fire the shooter.
- *    d. Run the parking movement.
- * 3. If no code is seen (including if the webcam isn't mounted/configured), skip the approach
- *    maneuver and firing entirely and just run the parking movement - 60cm backward, then
- *    180cm to the left.
+ *    a. Shoot (via the POLLEN gate; the nectar gate stays closed).
+ *    b. Backward half a tile, lower the ramp, left half a tile, forward half a tile.
+ *    c. Square against the wall (see squareAgainstWall), then run the intake for
+ *       INTAKE_COLLECT_SECONDS to collect pollen.
+ *    d. Raise the ramp while replaying the pickup legs in reverse (backward, right, forward
+ *       half a tile each - no intake timer) to return to the starting position.
+ *    e. Square against the wall again, then shoot again.
+ * 3. If no code is seen (including if the webcam isn't mounted/configured), skip all of the
+ *    above.
+ * 4. Either way, park - 183cm left, then 61cm backward. The ramp is already up by now, so
+ *    it can't hit the wall.
+ * <p>
+ * DIRECTION NOTE: RobotHardware's "forward" is the robot's physical BACK. The steps above are
+ * written in RobotHardware terms, so the robot's real front/left/right is the opposite of every
+ * moveForward/moveBackward/moveLeft/moveRight call in this file. (Physically: shoot, real-
+ * forward half a tile, ramp down, real-right half a tile, real-back half a tile, intake, ramp
+ * up while returning real-forward, real-left, real-back half a tile each to start, shoot, then park real-right 3 tiles and real-forward
+ * 1 tile.)
  * <p>
  * All Driver Hub output goes through {@link RobotTelemetry}; D-pad Right/Left cycle the views at any time.
  * <p>
@@ -38,15 +45,20 @@ public class SecondaryParking extends LinearOpMode {
 
     // --- Adjustable Constants ---
     // How long to watch for a code before giving up and just parking.
-    public static final double APRILTAG_WAIT_SECONDS = 15.0;
+    public static final double APRILTAG_WAIT_SECONDS = 10.0;
 
     // How long to run the intake/feeder group once we decide to fire.
     public static final double SHOOT_DURATION_SECONDS = 3.0;
 
     // NOTE: Movement distances are intentionally NOT defined here - see FILE RULE above.
 
-    // How long to wait after opening the gate before starting the initial movement.
-    public static final double GATE_OPEN_WAIT_SECONDS = 5.0;
+    // How long to run the intake to collect pollen after the half-tile pickup maneuver.
+    public static final double INTAKE_COLLECT_SECONDS = 1.0;
+
+    // Wall squaring: gently push the robot's physical BACK into the wall to straighten it out.
+    // Low power so the wheels slip instead of the robot climbing/bouncing; tune on the field.
+    public static final double WALL_SQUARE_POWER = 0.25;
+    public static final long WALL_SQUARE_MS = 700;
     // ----------------------------
 
     private final RobotHardware robot = new RobotHardware();
@@ -70,6 +82,8 @@ public class SecondaryParking extends LinearOpMode {
         robot.closeNectarGate();
         log.add("Pollen feeder resting");
         robot.releasePollenFeeder();
+        log.add("Ramp up");
+        robot.stowRamp();
 
         if (!vision.isCameraAvailable()) {
             log.add("Vision init failed - will just park");
@@ -104,55 +118,67 @@ public class SecondaryParking extends LinearOpMode {
 
             // April tag code seen,
             if (codeSeen) {
+                // --- Shot 1 ---
                 log.add("Code SEEN: %s - firing", describe(vision.getPrimary()));
-                robot.pressPollenFeeder();
                 ui.setHeader("secondaryparking: code seen - firing");
-                pause(500);
+                fireShooter();
 
-                log.add("Gate open + intake on");
-                robot.openNectarGate();
+                // --- Pickup maneuver (half a 24in / ~61cm TILE per leg) ---
+                double pickupBackwardCm = 30.0;
+                log.add("Pickup: backward %.0fcm", pickupBackwardCm);
+                robot.moveBackward(pickupBackwardCm);
+                robot.stopDrive();
+                pause(250);
+
+                log.add("Ramp down");
+                robot.deployRamp();
+                pause(250);
+
+                double pickupLeftCm = 30.0;
+                log.add("Pickup: left %.0fcm", pickupLeftCm);
+                robot.moveLeft(pickupLeftCm);
+                robot.stopDrive();
+                pause(250);
+
+                double pickupForwardCm = 30.0; // undoes the backward leg
+                log.add("Pickup: forward %.0fcm", pickupForwardCm);
+                robot.moveForward(pickupForwardCm);
+                robot.stopDrive();
+                squareAgainstWall();
+
+                log.add("Intake collect %.1fs", INTAKE_COLLECT_SECONDS);
                 robot.startIntake();
-                pause((long) (GATE_OPEN_WAIT_SECONDS * 1000));
+                pause((long) (INTAKE_COLLECT_SECONDS * 1000));
+                robot.stopIntake();
 
-                double preShotBackwardCm = 30.0;
-                log.add("Pre-shot: backward %.0fcm, gate closing", preShotBackwardCm);
-                robot.closeNectarGate();
-                robot.moveBackward(preShotBackwardCm);
-                robot.stopDrive();
+                // --- Return to starting position: replay the pickup legs in reverse ---
+                // (last leg first, each in the opposite direction; the intake timer is not replayed)
+                // Raise the ramp WHILE driving back (not while parking) so it can't hit the wall.
+                // setPosition() is non-blocking, so the servo swings up during the legs below.
+                log.add("Ramp up (while returning)");
+                robot.stowRamp();
 
-                double preShotLeftCm = 20.0;
-                log.add("Pre-shot: left %.0fcm", preShotLeftCm);
-                robot.moveLeft(preShotLeftCm);
-                robot.stopDrive();
-                pause(250);
-
-                double preShotForwardCm = 30.0; // undoes the backward leg
-                log.add("Pre-shot: forward %.0fcm", preShotForwardCm);
-                robot.moveForward(preShotForwardCm);
+                double returnBackwardCm = 30.0; // undoes pickup forward
+                log.add("Return: backward %.0fcm", returnBackwardCm);
+                robot.moveBackward(returnBackwardCm);
                 robot.stopDrive();
                 pause(250);
 
-                double returnRightCm = 20.0; // undoes the left strafe
+                double returnRightCm = 30.0; // undoes pickup left
                 log.add("Return: right %.0fcm", returnRightCm);
                 robot.moveRight(returnRightCm);
                 robot.stopDrive();
                 pause(250);
 
-                log.add("Gate open");
-                robot.openNectarGate();
-
-                double nudgeBackCm = 10.0;
-                log.add("Nudge: back %.0fcm", nudgeBackCm);
-                robot.moveBackward(nudgeBackCm);
+                double returnForwardCm = 30.0; // undoes pickup backward
+                log.add("Return: forward %.0fcm", returnForwardCm);
+                robot.moveForward(returnForwardCm);
                 robot.stopDrive();
-                pause(250);
+                squareAgainstWall();
 
-                double nudgeForwardCm = 10.0; // undoes the nudge back
-                log.add("Nudge: forward %.0fcm", nudgeForwardCm);
-                robot.moveForward(nudgeForwardCm);
-                robot.stopDrive();
-                pause(250);
-
+                // --- Shot 2 ---
+                log.add("Firing again");
+                ui.setHeader("secondaryparking: firing again");
                 fireShooter();
             } else {
                 log.add("Code NOT seen in %.0fs - skip shot", APRILTAG_WAIT_SECONDS);
@@ -165,15 +191,16 @@ public class SecondaryParking extends LinearOpMode {
             robot.releasePollenFeeder();
 
             ui.setHeader("secondaryparking: parking");
-            double parkBackwardCm = 60.0;
-            log.add("Park: backward %.0fcm", parkBackwardCm);
-            robot.moveBackward(parkBackwardCm);
+            // Physical: 3 tiles RIGHT, then 1 tile FORWARD (RobotHardware calls are reversed).
+            double parkRealRightCm = 183.0; // 3 x 24in TILES
+            log.add("Park: real-right %.0fcm", parkRealRightCm);
+            robot.moveLeft(parkRealRightCm);
             robot.stopDrive();
             pause(250);
 
-            double parkLeftCm = 180.0;
-            log.add("Park: left %.0fcm", parkLeftCm);
-            robot.moveLeft(parkLeftCm);
+            double parkRealForwardCm = 61.0; // 1 x 24in TILE
+            log.add("Park: real-forward %.0fcm", parkRealForwardCm);
+            robot.moveBackward(parkRealForwardCm);
             robot.stopDrive();
 
             log.add("Done");
@@ -184,11 +211,16 @@ public class SecondaryParking extends LinearOpMode {
         vision.close();
     }
 
-    /** Opens the feeder gate and runs the intake group for SHOOT_DURATION_SECONDS to fire. */
+    /**
+     * Opens the POLLEN gate (pollen feeder pressed), runs the intake group for
+     * SHOOT_DURATION_SECONDS to fire, then closes the pollen gate again. The nectar gate is
+     * left closed.
+     */
     private void fireShooter() {
-        if (robot.isNectarGatePresent()) {
-            robot.openNectarGate();
-            pause(RobotHardware.NECTAR_GATE_OPEN_DURATION_MS);
+        if (robot.isPollenGatePresent()) {
+            log.add("Pollen gate open");
+            robot.pressPollenFeeder();
+            pause(500);
         }
 
         log.add("Firing %.1fs", SHOOT_DURATION_SECONDS);
@@ -201,6 +233,22 @@ public class SecondaryParking extends LinearOpMode {
             idle();
         }
         robot.stopIntake();
+
+        log.add("Pollen gate closed");
+        robot.releasePollenFeeder();
+    }
+
+    /**
+     * Re-squares the robot by pressing its physical BACK against the wall at WALL_SQUARE_POWER
+     * for WALL_SQUARE_MS, then stopping and settling. Physical back = RobotHardware "forward"
+     * (see DIRECTION NOTE), so this is a positive forward drive.
+     */
+    private void squareAgainstWall() {
+        log.add("Square: press back into wall %dms", WALL_SQUARE_MS);
+        robot.driveMecanum(WALL_SQUARE_POWER, 0.0, 0.0);
+        pause(WALL_SQUARE_MS);
+        robot.stopDrive();
+        pause(250);
     }
 
     /** One loop's worth of non-blocking housekeeping: refresh vision, render the Driver Hub. */
