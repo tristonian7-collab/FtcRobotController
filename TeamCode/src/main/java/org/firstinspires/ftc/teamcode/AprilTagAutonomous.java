@@ -43,6 +43,11 @@ public class AprilTagAutonomous extends LinearOpMode {
             telemetry.update();
         }
 
+        // GATE RULE: Autonomous only shoots through the POLLEN gate; the nectar gate is
+        // TeleOp-only and stays closed for the whole run.
+        robot.closeNectarGate();
+        robot.releasePollenFeeder();
+
         // Initialize Vision
         try {
             initAprilTag();
@@ -160,10 +165,13 @@ public class AprilTagAutonomous extends LinearOpMode {
         telemetry.update();
         sleep(2000); // Wait for shooter to spin up
 
-        // Feed the ball into the shooter using the shared intake group
-        // (feederMotor, feederServo)
+        // Feed through the POLLEN gate (never the nectar gate in autonomous). Intake runs for the
+        // whole firing period: on before the gate opens, off after it closes.
         robot.setIntakePower(1.0);
+        robot.pressPollenFeeder();
         sleep(1000); // Wait for feed
+        robot.releasePollenFeeder();
+        sleep(250);  // let the gate finish closing
         robot.setIntakePower(0.0);
 
         robot.setTargetShooterRPM(0);

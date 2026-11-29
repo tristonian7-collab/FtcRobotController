@@ -77,8 +77,9 @@ public class SecondaryParking extends LinearOpMode {
         robot.setLoopHook(this::tick);
         ui.setHeader("secondaryparking: INIT");
 
-        // Keep the feeder gate closed so nothing can fire while the shooter spins up.
-        log.add("Gate closed");
+        // GATE RULE: Autonomous only shoots through the POLLEN gate; the nectar gate is
+        // TeleOp-only and stays closed for the whole run.
+        log.add("Nectar gate closed");
         robot.closeNectarGate();
         log.add("Pollen feeder resting");
         robot.releasePollenFeeder();
@@ -217,6 +218,10 @@ public class SecondaryParking extends LinearOpMode {
      * left closed.
      */
     private void fireShooter() {
+        // Intake runs for the WHOLE firing period: from before the gate opens until after it closes.
+        log.add("Intake on (firing)");
+        robot.startIntake();
+
         if (robot.isPollenGatePresent()) {
             log.add("Pollen gate open");
             robot.pressPollenFeeder();
@@ -232,10 +237,13 @@ public class SecondaryParking extends LinearOpMode {
             tick();
             idle();
         }
-        robot.stopIntake();
 
         log.add("Pollen gate closed");
         robot.releasePollenFeeder();
+        pause(250); // let the gate finish closing before the intake stops
+
+        log.add("Intake off");
+        robot.stopIntake();
     }
 
     /**
