@@ -25,7 +25,7 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  *    maneuver and firing entirely and just run the parking movement - 60cm backward, then
  *    180cm to the left.
  * <p>
- * All Driver Hub output goes through {@link RobotTelemetry}; R1/L1 cycle the views at any time.
+ * All Driver Hub output goes through {@link RobotTelemetry}; D-pad Right/Left cycle the views at any time.
  * <p>
  * FILE RULE: Movement distances are NOT declared as constants at the top of this file. Each
  * distance lives in a local variable declared right next to the movement that uses it, so the
@@ -73,7 +73,7 @@ public class SecondaryParking extends LinearOpMode {
             log.add("Vision init failed - will just park");
         }
 
-        // INIT loop: keep telemetry live and the R1/L1 view toggle responsive before PLAY.
+        // INIT loop: keep telemetry live and the D-pad view toggle responsive before PLAY.
         while (!isStarted() && !isStopRequested()) {
             tick();
             idle();

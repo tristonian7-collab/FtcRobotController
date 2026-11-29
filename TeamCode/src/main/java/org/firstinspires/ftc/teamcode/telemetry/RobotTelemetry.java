@@ -11,12 +11,12 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Owns the Driver Hub: which view is active, the R1/L1 view cycling, and the single
+ * Owns the Driver Hub: which view is active, the D-pad Right/Left view cycling, and the single
  * {@code telemetry.update()} call. OpModes call {@link #update()} every loop instead of
  * touching telemetry directly.
  * <p>
- * R1 (right bumper) cycles forward STATE -> COMMANDS -> CONTROLLER -> VISION -> STATE;
- * L1 (left bumper) cycles backward.
+ * D-pad Right cycles forward STATE -> COMMANDS -> CONTROLLER -> VISION -> STATE;
+ * D-pad Left cycles backward. (R1 is reserved for the intake in TeleOp.)
  */
 public class RobotTelemetry {
 
@@ -30,8 +30,8 @@ public class RobotTelemetry {
     private final Map<Mode, TelemetryView> views = new EnumMap<>(Mode.class);
 
     private Mode mode = Mode.STATE;
-    private boolean lastRightBumper = false;
-    private boolean lastLeftBumper = false;
+    private boolean lastDpadRight = false;
+    private boolean lastDpadLeft = false;
     private String header = null;
 
     /** Builds and wires all four views in one call. robot and vision may be null. */
@@ -83,12 +83,12 @@ public class RobotTelemetry {
         }
     }
 
-    /** Polls R1/L1 to cycle the view, renders the active view, calls telemetry.update(). */
+    /** Polls D-pad Right/Left to cycle the view, renders the active view, calls telemetry.update(). */
     public void update() {
         pollToggle();
 
         Mode next = MODES[(mode.ordinal() + 1) % MODES.length];
-        telemetry.addLine(String.format(Locale.US, "[R1/L1] View %d/%d: %s (next: %s)",
+        telemetry.addLine(String.format(Locale.US, "[D-pad R/L] View %d/%d: %s (next: %s)",
                 mode.ordinal() + 1, MODES.length, mode, next));
         if (header != null) {
             telemetry.addLine(header);
@@ -107,15 +107,15 @@ public class RobotTelemetry {
         if (gamepad == null) {
             return;
         }
-        boolean r1 = gamepad.right_bumper;
-        boolean l1 = gamepad.left_bumper;
-        if (r1 && !lastRightBumper) {
+        boolean right = gamepad.dpad_right;
+        boolean left = gamepad.dpad_left;
+        if (right && !lastDpadRight) {
             mode = MODES[(mode.ordinal() + 1) % MODES.length];
         }
-        if (l1 && !lastLeftBumper) {
+        if (left && !lastDpadLeft) {
             mode = MODES[(mode.ordinal() + MODES.length - 1) % MODES.length];
         }
-        lastRightBumper = r1;
-        lastLeftBumper = l1;
+        lastDpadRight = right;
+        lastDpadLeft = left;
     }
 }

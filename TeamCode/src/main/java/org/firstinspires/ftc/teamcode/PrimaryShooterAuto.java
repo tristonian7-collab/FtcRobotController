@@ -16,7 +16,7 @@ import java.util.Locale;
  * 2. Feed for 10 seconds (or until a code is seen).
  * 3. Park, then nudge the gate up and back down.
  * <p>
- * All Driver Hub output goes through {@link RobotTelemetry}; R1/L1 cycle the views at any time.
+ * All Driver Hub output goes through {@link RobotTelemetry}; D-pad Right/Left cycle the views at any time.
  */
 @Autonomous(name = "primaryshooterauto", group = "StarterBot")
 public class PrimaryShooterAuto extends LinearOpMode {
@@ -62,7 +62,7 @@ public class PrimaryShooterAuto extends LinearOpMode {
             log.add("Vision init failed");
         }
 
-        // INIT loop: keep telemetry live and the R1/L1 view toggle responsive before PLAY.
+        // INIT loop: keep telemetry live and the D-pad view toggle responsive before PLAY.
         while (!isStarted() && !isStopRequested()) {
             tick();
             idle();

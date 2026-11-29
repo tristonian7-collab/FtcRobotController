@@ -73,6 +73,7 @@ public class RobotHardware {
     // Autonomous) so shooting speed stays consistent across modes. The getter/setter below
     // still allow an individual OpMode to override this with a different target RPM later if
     // ever needed; none currently do.
+
     public static final double DEFAULT_SHOOTER_RPM = 25.0;
 
     public DcMotor feederMotor = null;
@@ -153,7 +154,7 @@ public class RobotHardware {
             pollenFeederServo.setDirection(Servo.Direction.FORWARD);
         }
         if (rampServo != null) {
-            rampServo.setDirection(Servo.Direction.FORWARD);
+            rampServo.setDirection(Servo.Direction.REVERSE);
         }
         if (feederMotor != null) {
             feederMotor.setDirection(DcMotor.Direction.FORWARD);
@@ -414,7 +415,7 @@ public class RobotHardware {
     public static final double NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES = 300.0;
 
     /** Converts an angle in degrees of nectarFeederServo rotation to a position delta (0.0-1.0 scale). */
-    public static double nectarfeederServoDegreesToPosition(double degrees) {
+    public static double nectarFeederServoDegreesToPosition(double degrees) {
         return degrees / NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES;
     }
 
@@ -430,21 +431,29 @@ public class RobotHardware {
         return nectarFeederServo != null ? nectarFeederServo.getPosition() : 0.0;
     }
 
-    // --- Nectar gate named positions (used by the Autonomous OpModes) ---
-    // "Closed" is the bottom/resting position; "open" is NECTAR_GATE_OPEN_DEGREES above it.
+    /** Current nectarFeederServo angle in degrees (last-commanded position x full range). */
+    public double getNectarGateDegrees() {
+        return getFeederServoPosition() * NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES;
+    }
+
+    // --- Nectar gate positions (single source of truth for TeleOp and Autonomous) ---
+    // Values from the master TeleOp: rests CLOSED at 1.0, R2 fully pressed = OPEN at 0.75.
+    // Opening moves DOWN the position scale.
     // TODO: Calibrate NECTAR_GATE_DEGREES_PER_SECOND to the actual servo's spec.
-    public static final double NECTAR_GATE_CLOSED_POSITION = 0.0;
-    public static final double NECTAR_GATE_OPEN_DEGREES = 90.0;
+    public static final double NECTAR_GATE_CLOSED_POSITION = 1.0;
+    public static final double NECTAR_GATE_OPEN_POSITION = 0.75;
     public static final double NECTAR_GATE_DEGREES_PER_SECOND = 300.0;
-    public static final double NECTAR_GATE_OPEN_POSITION =
-            NECTAR_GATE_CLOSED_POSITION + nectarfeederServoDegreesToPosition(NECTAR_GATE_OPEN_DEGREES);
+    /** Travel between closed and open, in degrees. */
+    public static final double NECTAR_GATE_OPEN_DEGREES =
+            Math.abs(NECTAR_GATE_CLOSED_POSITION - NECTAR_GATE_OPEN_POSITION) * NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES;
     /** Estimated time for the gate to travel closed to open. */
     public static final long NECTAR_GATE_OPEN_DURATION_MS =
             (long) (NECTAR_GATE_OPEN_DEGREES / NECTAR_GATE_DEGREES_PER_SECOND * 1000);
-    // End-of-auto nudge: up this many degrees from open, then back down.
+    // End-of-auto nudge: this many degrees further past open (same direction as opening), then back.
     public static final double NECTAR_GATE_NUDGE_DEGREES = 25.0;
     public static final double NECTAR_GATE_NUDGE_POSITION =
-            NECTAR_GATE_OPEN_POSITION + nectarfeederServoDegreesToPosition(NECTAR_GATE_NUDGE_DEGREES);
+            NECTAR_GATE_OPEN_POSITION + Math.signum(NECTAR_GATE_OPEN_POSITION - NECTAR_GATE_CLOSED_POSITION)
+                    * nectarFeederServoDegreesToPosition(NECTAR_GATE_NUDGE_DEGREES);
     public static final long NECTAR_GATE_NUDGE_DURATION_MS =
             (long) (NECTAR_GATE_NUDGE_DEGREES / NECTAR_GATE_DEGREES_PER_SECOND * 1000);
 
@@ -452,6 +461,16 @@ public class RobotHardware {
     public void closeNectarGate()    { setFeederServoPosition(NECTAR_GATE_CLOSED_POSITION); }
     public void nudgeNectarGateUp()  { setFeederServoPosition(NECTAR_GATE_NUDGE_POSITION); }
     public void restoreNectarGate()  { setFeederServoPosition(NECTAR_GATE_OPEN_POSITION); }
+
+    /**
+     * Sets the nectar gate partway between CLOSED (0.0) and OPEN (1.0), e.g. from an analog
+     * trigger. The fraction is clamped to [0.0, 1.0].
+     */
+    public void setNectarGateOpenFraction(double fraction) {
+        double f = Range.clip(fraction, 0.0, 1.0);
+        setFeederServoPosition(NECTAR_GATE_CLOSED_POSITION
+                + f * (NECTAR_GATE_OPEN_POSITION - NECTAR_GATE_CLOSED_POSITION));
+    }
 
     // pollenFeederServo is a separate ranged (positional) gate servo, same style as nectarFeederServo
     // above, spanning POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES degrees of physical rotation across
@@ -471,17 +490,28 @@ public class RobotHardware {
         return pollenFeederServo != null ? pollenFeederServo.getPosition() : 0.0;
     }
 
-    // --- Pollen feeder named positions (used by the Autonomous OpModes) ---
-    // Rests at 120 degrees, pressed down to 20 degrees.
-    public static final double POLLEN_FEEDER_RESTING_DEGREES = 120.0;
-    public static final double POLLEN_FEEDER_PRESSED_DEGREES = 20.0;
-    public static final double POLLEN_FEEDER_RESTING_POSITION =
-            POLLEN_FEEDER_RESTING_DEGREES / POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES;
-    public static final double POLLEN_FEEDER_PRESSED_POSITION =
-            POLLEN_FEEDER_PRESSED_DEGREES / POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES;
+    /** Current pollenFeederServo angle in degrees (last-commanded position x full range). */
+    public double getPollenFeederDegrees() {
+        return getPollenFeederServoPosition() * POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES;
+    }
+
+    // --- Pollen feeder positions (single source of truth for TeleOp and Autonomous) ---
+    // Values from the master TeleOp: RESTING at 0.5, L2 fully pressed = PRESSED at 0.3.
+    public static final double POLLEN_FEEDER_RESTING_POSITION = 0.5;
+    public static final double POLLEN_FEEDER_PRESSED_POSITION = 0.3;
 
     public void pressPollenFeeder()   { setPollenFeederServoPosition(POLLEN_FEEDER_PRESSED_POSITION); }
     public void releasePollenFeeder() { setPollenFeederServoPosition(POLLEN_FEEDER_RESTING_POSITION); }
+
+    /**
+     * Sets the pollen feeder partway between RESTING (0.0) and PRESSED (1.0), e.g. from an
+     * analog trigger. The fraction is clamped to [0.0, 1.0].
+     */
+    public void setPollenFeederPressFraction(double fraction) {
+        double f = Range.clip(fraction, 0.0, 1.0);
+        setPollenFeederServoPosition(POLLEN_FEEDER_RESTING_POSITION
+                + f * (POLLEN_FEEDER_PRESSED_POSITION - POLLEN_FEEDER_RESTING_POSITION));
+    }
 
     // rampFeederServo is a ranged (positional) servo spanning FEEDER_SERVO_FULL_RANGE_DEGREES degrees
     // of physical rotation across its full position range (0.0 = 0 degrees, 1.0 = full range).
@@ -504,6 +534,18 @@ public class RobotHardware {
     public double getRampServoPosition() {
         return rampServo != null ? rampServo.getPosition() : 0.0;
     }
+
+    /** Current rampServo angle in degrees (last-commanded position x full range). */
+    public double getRampDegrees() {
+        return getRampServoPosition() * RAMP_SERVO_FULL_RANGE_DEGREES;
+    }
+
+    // --- Ramp positions (single source of truth; values from the master TeleOp) ---
+    public static final double RAMP_STOWED_POSITION = 0.1;
+    public static final double RAMP_DEPLOYED_POSITION = 0.65;
+
+    public void stowRamp()   { setRampServoPosition(RAMP_STOWED_POSITION); }
+    public void deployRamp() { setRampServoPosition(RAMP_DEPLOYED_POSITION); }
 
 
     /**

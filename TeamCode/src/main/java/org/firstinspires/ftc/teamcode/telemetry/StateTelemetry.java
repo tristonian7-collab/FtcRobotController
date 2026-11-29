@@ -25,11 +25,11 @@ public class StateTelemetry implements TelemetryView {
         telemetry.addData("Shooter", "target %.0f RPM | actual %.1f RPM",
                 robot.getTargetShooterRPM(), robot.getMotorRPM());
         telemetry.addData("Nectar Gate", robot.isNectarGatePresent()
-                ? describeNectarGate(robot.getFeederServoPosition()) : "NOT FOUND");
+                ? describeNectarGate(robot.getFeederServoPosition(), robot.getNectarGateDegrees()) : "NOT FOUND");
         telemetry.addData("Pollen Gate", robot.isPollenGatePresent()
-                ? describePollenGate(robot.getPollenFeederServoPosition()) : "NOT FOUND");
+                ? describePollenGate(robot.getPollenFeederServoPosition(), robot.getPollenFeederDegrees()) : "NOT FOUND");
         telemetry.addData("Ramp Servo", robot.isRampPresent()
-                ? String.format(Locale.US, "%.2f", robot.getRampServoPosition()) : "NOT FOUND");
+                ? describeRamp(robot.getRampServoPosition(), robot.getRampDegrees()) : "NOT FOUND");
         telemetry.addData("Intake", robot.isIntakePresent()
                 ? String.format(Locale.US, "%.2f", robot.getIntakePower()) : "NOT FOUND");
         telemetry.addData("Drive FL/FR", "%+.2f | %+.2f",
@@ -44,19 +44,34 @@ public class StateTelemetry implements TelemetryView {
         return Math.abs(a - b) < POSITION_EPSILON;
     }
 
-    private static String describeNectarGate(double position) {
-        String label = "";
-        if (near(position, RobotHardware.NECTAR_GATE_CLOSED_POSITION)) label = " (CLOSED)";
-        else if (near(position, RobotHardware.NECTAR_GATE_OPEN_POSITION)) label = " (OPEN)";
-        else if (near(position, RobotHardware.NECTAR_GATE_NUDGE_POSITION)) label = " (NUDGED UP)";
-        return String.format(Locale.US, "%.2f%s", position, label);
+    /** Formats a named servo state with its live angle, e.g. "CLOSED (300°)". */
+    private static String withAngle(String label, double degrees) {
+        return String.format(Locale.US, "%s (%.0f\u00B0)", label, degrees);
     }
 
-    private static String describePollenGate(double position) {
-        String label = "";
-        if (near(position, RobotHardware.POLLEN_FEEDER_RESTING_POSITION)) label = " (RESTING)";
-        else if (near(position, RobotHardware.POLLEN_FEEDER_PRESSED_POSITION)) label = " (PRESSED)";
-        return String.format(Locale.US, "%.2f%s", position, label);
+    private static String describeNectarGate(double position, double degrees) {
+        String label;
+        if (near(position, RobotHardware.NECTAR_GATE_CLOSED_POSITION)) label = "CLOSED";
+        else if (near(position, RobotHardware.NECTAR_GATE_OPEN_POSITION)) label = "OPEN";
+        else if (near(position, RobotHardware.NECTAR_GATE_NUDGE_POSITION)) label = "NUDGED";
+        else label = "PARTIAL";
+        return withAngle(label, degrees);
+    }
+
+    private static String describePollenGate(double position, double degrees) {
+        String label;
+        if (near(position, RobotHardware.POLLEN_FEEDER_RESTING_POSITION)) label = "RESTING";
+        else if (near(position, RobotHardware.POLLEN_FEEDER_PRESSED_POSITION)) label = "PRESSED";
+        else label = "PARTIAL";
+        return withAngle(label, degrees);
+    }
+
+    private static String describeRamp(double position, double degrees) {
+        String label;
+        if (near(position, RobotHardware.RAMP_STOWED_POSITION)) label = "STOWED";
+        else if (near(position, RobotHardware.RAMP_DEPLOYED_POSITION)) label = "DEPLOYED";
+        else label = "PARTIAL";
+        return withAngle(label, degrees);
     }
 
     private static String describeLight(double position) {

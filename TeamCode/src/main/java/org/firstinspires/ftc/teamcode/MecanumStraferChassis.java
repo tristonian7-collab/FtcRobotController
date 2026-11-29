@@ -8,8 +8,19 @@ import org.firstinspires.ftc.teamcode.telemetry.CommandLog;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 
 /**
- * Driver TeleOp. All Driver Hub output goes through {@link RobotTelemetry}; R1/L1 cycle the
- * STATE / COMMANDS / CONTROLLER / VISION views in both INIT and RUN.
+ * Driver TeleOp. All Driver Hub output goes through {@link RobotTelemetry}; D-pad Right/Left
+ * cycle the STATE / COMMANDS / CONTROLLER / VISION views in both INIT and RUN.
+ * <p>
+ * Controls (gamepad 1):
+ * <ul>
+ *   <li>Left stick: drive / strafe. Right stick X: turn.</li>
+ *   <li>R1 (hold): intake on.</li>
+ *   <li>R2 (analog): nectar gate, CLOSED at rest to OPEN at full press.</li>
+ *   <li>L2 (analog): pollen feeder, RESTING at rest to PRESSED at full press.</li>
+ *   <li>Circle (press): toggle ramp STOWED / DEPLOYED.</li>
+ * </ul>
+ * Servo positions live in {@link RobotHardware}; other tuning values are declared as locals
+ * right next to the code that uses them.
  */
 @TeleOp(name = "MecanumStraferChassis", group = "Drive")
 public class MecanumStraferChassis extends LinearOpMode {
@@ -20,29 +31,6 @@ public class MecanumStraferChassis extends LinearOpMode {
     // Speed multiplier (1.0 = 100% full speed capacity)
     private double maxDrivePower = 1.0;
 
-    // --- Status Light INIT color cycle (purely cosmetic/diagnostic) ---
-    private static final double[] INIT_CYCLE_POSITIONS = {
-            0.0,
-            0.2,
-            RobotHardware.STATUS_LIGHT_RED,
-            0.4,
-            0.6,
-            RobotHardware.STATUS_LIGHT_GREEN,
-            0.8,
-            1.0,
-    };
-    private static final double INIT_CYCLE_SECONDS_PER_COLOR = 0.5;
-
-    // --- Gate Servo Momentary Hold Controls (Triangle = nectarFeederServo, Square = pollenFeederServo) ---
-    // Both are positional servos commanded every loop based on whether the button is held.
-    private static final double NECTAR_FEEDER_DEFAULT_PWM = 0.4;
-    private static final double NECTAR_FEEDER_PRESSED_PWM = 0.8;
-
-    private static final double POLLEN_FEEDER_DEFAULT_PWM = 0.4;
-    private static final double POLLEN_FEEDER_PRESSED_PWM = 0.1;
-
-    private static final double INTAKE_DEADBAND = 0.05;
-
     @Override
     public void runOpMode() {
         robot.init(hardwareMap);
@@ -51,22 +39,38 @@ public class MecanumStraferChassis extends LinearOpMode {
         RobotTelemetry ui = new RobotTelemetry(telemetry, gamepad1, robot, vision);
         CommandLog log = ui.commands();
 
-        robot.setFeederServoPosition(NECTAR_FEEDER_DEFAULT_PWM);
+        robot.closeNectarGate();
+        robot.releasePollenFeeder();
+        robot.stowRamp();
         if (!vision.isCameraAvailable()) {
             log.add("Vision init failed");
         }
 
-        // Cycle the status light while waiting at INIT so it's obvious the light is wired.
+        // Cycle the status light while waiting at INIT so it's obvious the light is wired
+        // (purely cosmetic/diagnostic).
+        double[] initCyclePositions = {
+                0.0,
+                0.2,
+                RobotHardware.STATUS_LIGHT_RED,
+                0.4,
+                0.6,
+                RobotHardware.STATUS_LIGHT_GREEN,
+                0.8,
+                1.0,
+        };
+        double initCycleSecondsPerColor = 0.5;
         ui.setHeader("Chassis INIT: cycling status light. Ready to drive!");
         ElapsedTime initColorTimer = new ElapsedTime();
         int initColorIndex = 0;
         while (!isStarted() && !isStopRequested()) {
-            if (initColorTimer.seconds() >= INIT_CYCLE_SECONDS_PER_COLOR) {
-                initColorIndex = (initColorIndex + 1) % INIT_CYCLE_POSITIONS.length;
+            if (initColorTimer.seconds() >= initCycleSecondsPerColor) {
+                initColorIndex = (initColorIndex + 1) % initCyclePositions.length;
                 initColorTimer.reset();
             }
-            robot.setStatusLightColor(INIT_CYCLE_POSITIONS[initColorIndex]);
-            robot.setFeederServoPosition(NECTAR_FEEDER_DEFAULT_PWM);
+            robot.setStatusLightColor(initCyclePositions[initColorIndex]);
+            robot.closeNectarGate();
+            robot.releasePollenFeeder();
+            robot.stowRamp();
 
             vision.update();
             ui.update();
@@ -77,9 +81,11 @@ public class MecanumStraferChassis extends LinearOpMode {
         ui.setHeader("Chassis RUNNING");
 
         // Edge-detection state for command logging (log transitions only, not every loop).
-        boolean lastTriangle = false;
-        boolean lastSquare = false;
         boolean lastIntakeOn = false;
+        boolean lastNectarOpening = false;
+        boolean lastPollenPressing = false;
+        boolean lastCircle = false;
+        boolean rampDeployed = false;
         double lastLightPwm = RobotHardware.STATUS_LIGHT_WHITE;
 
         while (opModeIsActive()) {
@@ -91,44 +97,61 @@ public class MecanumStraferChassis extends LinearOpMode {
             double turn    =  gamepad1.right_stick_x * maxDrivePower;
             robot.driveMecanum(forward, strafe, turn);
 
-            // 2. Intake on R2
-            double intakePower = gamepad1.right_trigger;
-            robot.setIntakePower(intakePower);
-            boolean intakeOn = intakePower > INTAKE_DEADBAND;
+            // 2. Intake: R1 held
+            boolean intakeOn = gamepad1.right_bumper;
+            if (intakeOn) {
+                robot.startIntake();
+            } else {
+                robot.stopIntake();
+            }
             if (intakeOn != lastIntakeOn) {
-                if (intakeOn) {
-                    log.add("Intake ON (%.2f)", intakePower);
-                } else {
-                    log.add("Intake OFF");
-                }
+                log.add(intakeOn ? "Intake ON" : "Intake OFF");
                 lastIntakeOn = intakeOn;
             }
 
-            // 3. Nectar gate: L2 analog override, else Triangle momentary
-            boolean trianglePressed = gamepad1.triangle;
-            if (trianglePressed != lastTriangle) {
-                log.add(trianglePressed ? "Nectar gate OPEN" : "Nectar gate CLOSED");
-                lastTriangle = trianglePressed;
-            }
-            double nectarFeederServoPosition;
-            if (gamepad1.left_trigger > 0.05) {
-                nectarFeederServoPosition = gamepad1.left_trigger;
-            } else {
-                nectarFeederServoPosition = trianglePressed ? NECTAR_FEEDER_PRESSED_PWM : NECTAR_FEEDER_DEFAULT_PWM;
-            }
-            robot.setFeederServoPosition(nectarFeederServoPosition);
+            // Triggers below this are treated as released.
+            double triggerDeadband = 0.05;
 
-            // 4. Pollen feeder: Square momentary
-            boolean squarePressed = gamepad1.square;
-            if (squarePressed != lastSquare) {
-                log.add(squarePressed ? "Pollen feeder PRESSED" : "Pollen feeder RELEASED");
-                lastSquare = squarePressed;
+            // 3. Nectar gate: R2 analog, CLOSED at rest -> OPEN at full press
+            boolean nectarOpening = gamepad1.right_trigger > triggerDeadband;
+            if (nectarOpening) {
+                robot.setNectarGateOpenFraction(gamepad1.right_trigger);
+            } else {
+                robot.closeNectarGate();
             }
-            robot.setPollenFeederServoPosition(squarePressed ? POLLEN_FEEDER_PRESSED_PWM : POLLEN_FEEDER_DEFAULT_PWM);
+            if (nectarOpening != lastNectarOpening) {
+                log.add(nectarOpening ? "Nectar gate OPENING" : "Nectar gate CLOSED");
+                lastNectarOpening = nectarOpening;
+            }
+
+            // 4. Pollen feeder: L2 analog, RESTING at rest -> PRESSED at full press
+            boolean pollenPressing = gamepad1.left_trigger > triggerDeadband;
+            if (pollenPressing) {
+                robot.setPollenFeederPressFraction(gamepad1.left_trigger);
+            } else {
+                robot.releasePollenFeeder();
+            }
+            if (pollenPressing != lastPollenPressing) {
+                log.add(pollenPressing ? "Pollen feeder PRESSING" : "Pollen feeder RELEASED");
+                lastPollenPressing = pollenPressing;
+            }
+
+            // 5. Ramp: Circle toggles STOWED / DEPLOYED
+            boolean circle = gamepad1.circle;
+            if (circle && !lastCircle) {
+                rampDeployed = !rampDeployed;
+                log.add(rampDeployed ? "Ramp DEPLOYED" : "Ramp STOWED");
+            }
+            lastCircle = circle;
+            if (rampDeployed) {
+                robot.deployRamp();
+            } else {
+                robot.stowRamp();
+            }
 
             robot.setTargetShooterRPM(RobotHardware.DEFAULT_SHOOTER_RPM);
 
-            // 5. Status light tracks the firing position (touching the hive wall).
+            // 6. Status light tracks the firing position (touching the hive wall).
             double lightPwm;
             String lightReason;
             if (vision.isAtFiringPosition()) {
