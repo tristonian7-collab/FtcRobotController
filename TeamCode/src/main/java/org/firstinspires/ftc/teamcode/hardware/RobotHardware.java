@@ -10,6 +10,8 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
+import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+
 /**
  * Centralizes hardware device mapping, naming, and initialization for the robot so that
  * every OpMode (TeleOp and Autonomous) shares the exact same REV Hub configuration names,
@@ -225,6 +227,14 @@ public class RobotHardware {
             return ((DcMotorEx) shooter).getVelocity() / ticksPerRev * 60.0;
         }
         return 0;
+    }
+
+    /** IMU heading (yaw) in degrees, CCW positive; NaN if the IMU is not configured. */
+    public double getHeadingDeg() {
+        if (imu == null) {
+            return Double.NaN;
+        }
+        return imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES);
     }
     /**
      * Drives the 4-motor Mecanum chassis using standard forward/strafe/turn inputs,

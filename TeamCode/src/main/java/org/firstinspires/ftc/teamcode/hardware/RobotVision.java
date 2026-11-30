@@ -88,10 +88,12 @@ public class RobotVision {
         public final double   lineOfSightCm;    // -1 if !hasPose
         public final double   bearingDeg;       // to the middle of the 4 tags
         public final double   yawDeg;
+        public final double   pitchDeg;         // ftcPose.pitch; ~constant on a flat floor (solve sanity check)
 
         SeenCode(String name, int firstId, int lastId, int tagsSeen, int tagsTotal,
                  Alliance alliance, boolean isHive, boolean isCluster, boolean hasPose,
-                 double groundDistanceCm, double lineOfSightCm, double bearingDeg, double yawDeg) {
+                 double groundDistanceCm, double lineOfSightCm, double bearingDeg, double yawDeg,
+                 double pitchDeg) {
             this.name = name;
             this.firstId = firstId;
             this.lastId = lastId;
@@ -105,6 +107,7 @@ public class RobotVision {
             this.lineOfSightCm = lineOfSightCm;
             this.bearingDeg = bearingDeg;
             this.yawDeg = yawDeg;
+            this.pitchDeg = pitchDeg;
         }
     }
 
@@ -194,7 +197,7 @@ public class RobotVision {
             int tagsSeen = Math.max(1, Math.round(cluster.percentClusterFound * TAGS_PER_CLUSTER / 100f));
 
             boolean hasPose = false;
-            double los = -1, ground = -1, bearing = 0, yaw = 0;
+            double los = -1, ground = -1, bearing = 0, yaw = 0, pitch = 0;
             AprilTagPoseRaw raw = cluster.rawPose;
             if (raw != null && raw.R != null) {
                 hasPose = true;
@@ -215,27 +218,29 @@ public class RobotVision {
                 // 4-5. Ground distance from the height difference
                 ground = groundFromLineOfSight(los);
                 yaw = cluster.ftcPose != null ? cluster.ftcPose.yaw : 0;
+                pitch = cluster.ftcPose != null ? cluster.ftcPose.pitch : 0;
             }
             return new SeenCode(name, firstId, firstId >= 0 ? firstId + TAGS_PER_CLUSTER - 1 : -1,
                     tagsSeen, TAGS_PER_CLUSTER, alliance, isHive, true, hasPose,
-                    ground, los, bearing, yaw);
+                    ground, los, bearing, yaw, pitch);
         }
 
         if (detection instanceof AprilTagSingleDetection) {
             AprilTagSingleDetection single = (AprilTagSingleDetection) detection;
             String name = single.metadata != null ? single.metadata.name : "Tag " + single.id;
             boolean hasPose = single.rawPose != null;
-            double los = -1, bearing = 0, yaw = 0;
+            double los = -1, bearing = 0, yaw = 0, pitch = 0;
             if (hasPose) {
                 AprilTagPoseRaw raw = single.rawPose;
                 double norm = Math.sqrt(raw.x * raw.x + raw.y * raw.y + raw.z * raw.z);
                 los = DistanceUnit.CM.fromUnit(single.distanceUnit, norm) * DISTANCE_CALIBRATION_SCALE;
                 bearing = Math.toDegrees(Math.atan2(-raw.x, raw.z));
                 yaw = single.ftcPose != null ? single.ftcPose.yaw : 0;
+                pitch = single.ftcPose != null ? single.ftcPose.pitch : 0;
             }
             // A stray single tag has no known height, so no ground distance.
             return new SeenCode(name, single.id, single.id, 1, 1, Alliance.NONE, false, false,
-                    hasPose, -1, los, bearing, yaw);
+                    hasPose, -1, los, bearing, yaw, pitch);
         }
         return null;
     }

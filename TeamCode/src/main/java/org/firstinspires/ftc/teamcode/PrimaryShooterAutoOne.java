@@ -18,10 +18,15 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * <p>
  * Path (physical directions):
  * 1. Ramp UP during INIT. On PLAY, spin up the shooter, then shoot (C1).
- * 2. Forward half a tile, left 2 tiles (to column A), lower the ramp, forward half a tile (A2).
- * 3. Forward 4 tiles to A6, raising the ramp while moving.
- * 4. Right 2 tiles to C6.
- * 5. Rotate 180 degrees (now facing the audience) and shoot.
+ * 2. Forward half a tile, then left 3 tiles (to the column A wall) while lowering the ramp,
+ *    then back half a tile into the A1 corner.
+ * 3. Hold in place for PICKUP_HOLD_MS.
+ * 4. Go straight from the corner to the starting position (right 3 tiles, same row - no
+ *    forward/backward move), raising the ramp while moving.
+ * 5. Forward 4.5 tiles (stopping half a tile short of the wall), rotate 180 degrees (now
+ *    facing the audience), back half a tile into C6, then watch for an
+ *    AprilTag for up to C6_APRILTAG_WAIT_SECONDS. Shoot only if one is seen; otherwise skip
+ *    the shot and go straight to parking.
  * 6. Park on A5: forward 1 tile (C6 -> C5), then right 2 tiles (C5 -> A5).
  * <p>
  * GATE RULE: Autonomous only ever shoots through the POLLEN gate. The nectar gate is TeleOp-only
@@ -49,6 +54,12 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
     // How long to run the intake + shooter with the pollen gate open, per shot.
     public static final double SHOOT_DURATION_SECONDS = 3.0;
+
+    // How long to hold still at A1 (ramp down) before heading back to the starting position.
+    public static final long PICKUP_HOLD_MS = 1000;
+
+    // How long to watch for an AprilTag at C6 before skipping the 2nd shot and parking.
+    public static final double C6_APRILTAG_WAIT_SECONDS = 3.0;
 
     // NOTE: Movement distances are intentionally NOT defined here - see FILE RULE above.
     // ----------------------------
@@ -95,6 +106,10 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
             log.add("Shooter spin-up");
             robot.startShooter();
+
+            // Intake runs for the WHOLE run (on at PLAY, off at the very end).
+            log.add("Intake on (whole run)");
+            robot.startIntake();
             pause(SHOOTER_SPIN_UP_MS);
 
             // --- Shot 1 (C1) ---
@@ -108,48 +123,76 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             robot.stopDrive();
             pause(250);
 
-            double toColumnALeftCm = 122.0; // 2 TILES, C -> A
+            // Ramp swings down DURING the side move (setPosition() is non-blocking).
+            log.add("Ramp down (while moving)");
+            robot.deployRamp();
+            double toColumnALeftCm = 183.0; // 3 TILES (to the column A wall)
             log.add("Real-left %.0fcm (to column A)", toColumnALeftCm);
             robot.moveRight(toColumnALeftCm);
             robot.stopDrive();
             pause(250);
 
-            log.add("Ramp down");
-            robot.deployRamp();
-            pause(250);
-
-            double pickupForwardCm = 30.0; // half a TILE -> A2
-            log.add("Real-forward %.0fcm (pickup)", pickupForwardCm);
-            robot.moveBackward(pickupForwardCm);
+            double toA1BackCm = 30.0; // half a TILE, into the A1 corner
+            log.add("Real-back %.0fcm (to A1 corner)", toA1BackCm);
+            robot.moveForward(toA1BackCm);
             robot.stopDrive();
             pause(250);
 
-            // --- A2 -> A6, ramp up while moving ---
-            // setPosition() is non-blocking, so the ramp swings up during the drive below.
+            log.add("Hold %.1fs", PICKUP_HOLD_MS / 1000.0);
+            pause(PICKUP_HOLD_MS);
+
+            // --- Corner -> starting position: one straight sideways move ---
+            // A1 and the starting position are in the same row, so no forward/backward move.
+            // Ramp swings up during the move.
             log.add("Ramp up (while moving)");
             robot.stowRamp();
-            double toA6ForwardCm = 244.0; // 4 TILES, row 2 -> row 6
-            log.add("Real-forward %.0fcm (to A6)", toA6ForwardCm);
-            robot.moveBackward(toA6ForwardCm);
+            double toStartRightCm = 183.0; // 3 TILES, straight back to the starting position
+            log.add("Real-right %.0fcm (corner -> start)", toStartRightCm);
+            robot.moveLeft(toStartRightCm);
             robot.stopDrive();
             pause(250);
 
-            // --- A6 -> C6 ---
-            double toC6RightCm = 122.0; // 2 TILES, A -> C
-            log.add("Real-right %.0fcm (to C6)", toC6RightCm);
-            robot.moveLeft(toC6RightCm);
+            // --- C1 -> C6 ---
+            // Stop half a TILE short of C6 so the robot has room to turn without hitting the wall.
+            double toC6ForwardCm = 275.0; // 4.5 TILES, row 1 -> half a tile short of C6
+            log.add("Real-forward %.0fcm (short of C6)", toC6ForwardCm);
+            robot.moveBackward(toC6ForwardCm);
             robot.stopDrive();
             pause(250);
 
-            // --- Turn around and shoot (C6) ---
+            // --- Turn around, back into C6, and shoot ---
             log.add("Rotate 180deg");
             robot.turnLeft(180.0);
 
-            ui.setHeader("primaryshooterautoone: shot 2");
-            fireShooter();
+            // Now facing the audience, so physical BACK is toward the far wall / C6.
+            double intoC6BackCm = 30.0; // half a TILE -> C6
+            log.add("Real-back %.0fcm (to C6)", intoC6BackCm);
+            robot.moveForward(intoC6BackCm);
+            robot.stopDrive();
+            pause(250);
 
-            log.add("Shooter off");
-            robot.stopShooter();
+            // Only take the 2nd shot if an AprilTag is seen within C6_APRILTAG_WAIT_SECONDS.
+            log.add("Watching for code (%.0fs)", C6_APRILTAG_WAIT_SECONDS);
+            boolean codeSeen = false;
+            ElapsedTime tagTimer = new ElapsedTime();
+            while (opModeIsActive() && tagTimer.seconds() < C6_APRILTAG_WAIT_SECONDS) {
+                ui.setHeader("primaryshooterautoone: watching for code %.1f / %.0fs",
+                        tagTimer.seconds(), C6_APRILTAG_WAIT_SECONDS);
+                tick();
+                if (vision.isCodeSeen()) {
+                    codeSeen = true;
+                    break;
+                }
+                idle();
+            }
+
+            if (codeSeen) {
+                log.add("Code SEEN - shot 2");
+                ui.setHeader("primaryshooterautoone: shot 2");
+                fireShooter();
+            } else {
+                log.add("Code NOT seen in %.0fs - skip shot 2", C6_APRILTAG_WAIT_SECONDS);
+            }
 
             // --- Park on A5 ---
             // Now facing the audience: row 5 is physically FORWARD, column A is to the RIGHT.
@@ -166,6 +209,12 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             robot.moveLeft(parkRightCm);
             robot.stopDrive();
 
+            // Flywheel and intake run for the WHOLE run; stop both only at the very end.
+            log.add("Intake off");
+            robot.stopIntake();
+            log.add("Shooter off");
+            robot.stopShooter();
+
             log.add("Done");
             ui.setHeader("primaryshooterautoone: done");
             pause(500);
@@ -176,11 +225,10 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
     /**
      * Fires through the POLLEN gate: intake on, open the pollen gate, run intake + shooter for
-     * SHOOT_DURATION_SECONDS, close the gate, then stop the intake. The intake runs for the whole
-     * firing period. The shooter is left spinning.
+     * SHOOT_DURATION_SECONDS, then close the gate. The intake is NOT stopped here - it runs for
+     * the whole run. The shooter is left spinning.
      */
     private void fireShooter() {
-        log.add("Intake on (firing)");
         robot.startIntake();
 
         if (robot.isPollenGatePresent()) {
@@ -202,10 +250,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
         log.add("Pollen gate closed");
         robot.releasePollenFeeder();
-        pause(250); // let the gate finish closing before the intake stops
-
-        log.add("Intake off");
-        robot.stopIntake();
+        pause(250); // let the gate finish closing
     }
 
     /** One loop's worth of non-blocking housekeeping: refresh vision, render the Driver Hub. */

@@ -47,7 +47,7 @@ public class RobotTelemetry {
             views.put(Mode.CONTROLLER, new ControllerView(gamepad));
         }
         if (vision != null) {
-            views.put(Mode.VISION, new VisionTelemetry(vision));
+            views.put(Mode.VISION, new VisionTelemetry(vision, robot));
         }
     }
 
