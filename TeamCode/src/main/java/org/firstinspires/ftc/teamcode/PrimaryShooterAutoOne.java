@@ -126,7 +126,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             // Ramp swings down DURING the side move (setPosition() is non-blocking).
             log.add("Ramp down (while moving)");
             robot.deployRamp();
-            double toColumnALeftCm = 183.0; // 3 TILES (to the column A wall)
+            double toColumnALeftCm = 233.0; // 3 TILES (to the column A wall)
             log.add("Real-left %.0fcm (to column A)", toColumnALeftCm);
             robot.moveRight(toColumnALeftCm);
             robot.stopDrive();
@@ -146,7 +146,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             // Ramp swings up during the move.
             log.add("Ramp up (while moving)");
             robot.stowRamp();
-            double toStartRightCm = 183.0; // 3 TILES, straight back to the starting position
+            double toStartRightCm = 233.0; // 3 TILES, straight back to the starting position
             log.add("Real-right %.0fcm (corner -> start)", toStartRightCm);
             robot.moveLeft(toStartRightCm);
             robot.stopDrive();
@@ -162,7 +162,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
             // --- Turn around, back into C6, and shoot ---
             log.add("Rotate 180deg");
-            robot.turnLeft(180.0);
+            robot.turnLeft(200.0);
 
             // Now facing the audience, so physical BACK is toward the far wall / C6.
             double intoC6BackCm = 30.0; // half a TILE -> C6

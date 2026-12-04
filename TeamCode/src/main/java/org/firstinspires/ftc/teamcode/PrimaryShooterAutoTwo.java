@@ -111,7 +111,7 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
             robot.stopDrive();
             pause(250);
 
-            double toColumnALeftCm = 183.0; // 3 TILES (to the column A wall)
+            double toColumnALeftCm = 233.0; // 3 TILES (to the column A wall)
             log.add("Real-left %.0fcm (to column A)", toColumnALeftCm);
             robot.moveRight(toColumnALeftCm);
             robot.stopDrive();
@@ -122,7 +122,7 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
             robot.moveForward(backCm);
             robot.stopDrive();
             pause(250);
-
+            robot.moveLeft(30);
             // --- Park on A5 ---
             ui.setHeader("primaryshooterautotwo: parking");
             log.add("Ramp up (while parking)");
