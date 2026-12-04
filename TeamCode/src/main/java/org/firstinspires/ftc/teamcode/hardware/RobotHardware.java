@@ -83,6 +83,19 @@ public class RobotHardware {
     // command the motor; an OpMode passes it to setTargetShooterRPM() once running.
     private double shooterRPMSetting = DEFAULT_SHOOTER_RPM;
 
+    // --- Nectar Shooter (2nd flywheel, same motor configuration as the shooter) ---
+    public DcMotor nectarShooter = null;
+    public double nectarShooterTicksPerRev;
+    public double targetNectarShooterRPM = 0.0;
+
+    // Default target nectar shooter speed, same unit and starting value as DEFAULT_SHOOTER_RPM.
+    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 25.0;
+
+    // Nectar shooter speed setting (same unit as DEFAULT_NECTAR_SHOOTER_RPM). Starts at
+    // DEFAULT_NECTAR_SHOOTER_RPM and can be adjusted during INIT. Only stored here: changing it
+    // does NOT command the motor; an OpMode passes it to setTargetNectarShooterRPM() once running.
+    private double nectarShooterRPMSetting = DEFAULT_NECTAR_SHOOTER_RPM;
+
     public DcMotor feederMotor = null;
     public Servo   nectarFeederServo = null;
     public Servo   pollenFeederServo = null;
@@ -95,7 +108,7 @@ public class RobotHardware {
 
     /**
      * Initializes all hardware devices using the standard REV Hub configuration names.
-     * frontLeftDrive/frontRightDrive/backLeftDrive/backRightDrive/shooter
+     * frontLeftDrive/frontRightDrive/backLeftDrive/backRightDrive/shooter/nectarShooter
      * are required and will throw if missing from the configuration. feederMotor, nectarFeederServo,
      * statusLight, and imu are optional (left null if not found/configured) so calling code
      * should null-check them before use.
@@ -107,6 +120,7 @@ public class RobotHardware {
         backLeftDrive   = hardwareMap.get(DcMotor.class, "backLeftDrive");
         backRightDrive  = hardwareMap.get(DcMotor.class, "backRightDrive");
         shooter         = hardwareMap.get(DcMotor.class, "shooterMotor");
+        nectarShooter   = hardwareMap.get(DcMotor.class, "nectarShooter");
 
         // Optional devices
         try {
@@ -154,6 +168,7 @@ public class RobotHardware {
         frontRightDrive.setDirection(DcMotor.Direction.FORWARD);
         backRightDrive.setDirection(DcMotor.Direction.FORWARD);
         shooter.setDirection(DcMotor.Direction.FORWARD);
+        nectarShooter.setDirection(DcMotor.Direction.FORWARD);
         if (nectarFeederServo != null) {
             nectarFeederServo.setDirection(Servo.Direction.FORWARD);
         }
@@ -179,6 +194,12 @@ public class RobotHardware {
         if (ticksPerRev <= 0) {
             // Default fallback for 1:1 bare motor encoders (REV HD Hex 1:1 / GoBILDA 1:1 = 28 ticks/rev)
             ticksPerRev = 28.0;
+        }
+        nectarShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        nectarShooterTicksPerRev = nectarShooter.getMotorType().getTicksPerRev();
+        if (nectarShooterTicksPerRev <= 0) {
+            // Default fallback for 1:1 bare motor encoders (REV HD Hex 1:1 / GoBILDA 1:1 = 28 ticks/rev)
+            nectarShooterTicksPerRev = 28.0;
         }
     }
 
@@ -230,6 +251,18 @@ public class RobotHardware {
     public double getMotorRPM() {
         if (shooter instanceof DcMotorEx && ticksPerRev > 0) {
             return ((DcMotorEx) shooter).getVelocity() / ticksPerRev * 60.0;
+        }
+        return 0;
+    }
+
+    public double getNectarShooterRevs() {
+        return nectarShooterTicksPerRev > 0
+                ? nectarShooter.getCurrentPosition() / nectarShooterTicksPerRev : 0;
+    }
+
+    public double getNectarShooterRPM() {
+        if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
+            return ((DcMotorEx) nectarShooter).getVelocity() / nectarShooterTicksPerRev * 60.0;
         }
         return 0;
     }
@@ -593,6 +626,37 @@ public class RobotHardware {
 
     public void startShooter() { setTargetShooterRPM(DEFAULT_SHOOTER_RPM); }
     public void stopShooter()  { setTargetShooterRPM(0.0); }
+
+    /**
+     * Sets the target nectar shooter speed in RPM using closed-loop velocity control via DcMotorEx.
+     *
+     * @param targetRPM Desired motor speed in Revolutions Per Minute
+     */
+    public void setTargetNectarShooterRPM(double targetRPM) {
+        this.targetNectarShooterRPM = targetRPM;
+        if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
+            double ticksPerSec = (targetRPM / 60.0) * nectarShooterTicksPerRev;
+            ((DcMotorEx) nectarShooter).setVelocity(ticksPerSec);
+        }
+    }
+
+    /** Returns the target nectar shooter speed in RPM. */
+    public double getTargetNectarShooterRPM() {
+        return targetNectarShooterRPM;
+    }
+
+    /** Returns the nectar shooter speed setting (same unit as {@link #DEFAULT_NECTAR_SHOOTER_RPM}). */
+    public double getNectarShooterRPMSetting() {
+        return nectarShooterRPMSetting;
+    }
+
+    /** Adjusts the nectar shooter speed setting by {@code delta} (never below 0). Does not command the motor. */
+    public void adjustNectarShooterRPMSetting(double delta) {
+        nectarShooterRPMSetting = Math.max(0.0, nectarShooterRPMSetting + delta);
+    }
+
+    public void startNectarShooter() { setTargetNectarShooterRPM(DEFAULT_NECTAR_SHOOTER_RPM); }
+    public void stopNectarShooter()  { setTargetNectarShooterRPM(0.0); }
 
     // --- Status Light (goBilda SKU: 3118-0808-0002 on Servo Port 1, "statusLight") ---
     // Full Range Servo config PWM pulse width positions:

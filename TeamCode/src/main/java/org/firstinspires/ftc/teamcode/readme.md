@@ -12,6 +12,7 @@ Create one instance per OpMode and call `robot.init(hardwareMap)` first. Config 
 |---|---|---|
 | Drive motors | `frontLeftDrive`, `frontRightDrive`, `backLeftDrive`, `backRightDrive` | Yes |
 | Shooter flywheel | `shooterMotor` | Yes |
+| Nectar shooter flywheel | `nectarShooter` | Yes |
 | Intake motor | `feederMotor` | Optional |
 | Feeder gate servo (positional) | `feederServo` | Optional |
 | Pollen feeder servo (positional) | `pollenFeederServo` | Optional |
@@ -58,8 +59,11 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
 * Left trigger: manual override that sets the feeder gate position directly. It takes priority over Triangle.
 * Square (hold): pollen feeder servo moves from its 120 degree rest to 20 degrees.
 * The shooter runs continuously at the shooter setting (starts at `DEFAULT_SHOOTER_RPM`).
-  During INIT, D-pad Up/Down change the setting by 0.5. STATE telemetry shows
-  `Shooter(Config/Target/Actual)`, all in the same unit as `DEFAULT_SHOOTER_RPM`.
+  STATE telemetry shows `Shooter(Config/Target/Actual)`, all in the same unit as
+  `DEFAULT_SHOOTER_RPM`.
+* The nectar shooter runs continuously at its own setting (starts at `DEFAULT_NECTAR_SHOOTER_RPM`).
+  During INIT, D-pad Up/Down change that setting by 0.5. STATE telemetry shows
+  `NectarShooter(Config/Target/Actual)` in the same unit.
 * Status light: white = no tag, red = tag seen but out of range, green = tag in range (130-150 cm).
   The light cycles through colors during INIT to confirm wiring.
 

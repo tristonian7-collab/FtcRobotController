@@ -26,6 +26,9 @@ public class StateTelemetry implements TelemetryView {
         // with the same ticksPerRev used to command the motor).
         telemetry.addData("Shooter(Config/Target/Actual)", "%.1f -> %.1f -> %.1f",
                 robot.getShooterRPMSetting(), robot.getTargetShooterRPM(), robot.getMotorRPM());
+        telemetry.addData("NectarShooter(Config/Target/Actual)", "%.1f -> %.1f -> %.1f",
+                robot.getNectarShooterRPMSetting(), robot.getTargetNectarShooterRPM(),
+                robot.getNectarShooterRPM());
         telemetry.addData("Nectar Gate", robot.isNectarGatePresent()
                 ? describeNectarGate(robot.getFeederServoPosition(), robot.getNectarGateDegrees()) : "NOT FOUND");
         telemetry.addData("Pollen Gate", robot.isPollenGatePresent()
