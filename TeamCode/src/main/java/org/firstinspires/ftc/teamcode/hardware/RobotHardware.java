@@ -78,6 +78,11 @@ public class RobotHardware {
 
     public static final double DEFAULT_SHOOTER_RPM = 25.0;
 
+    // Shooter speed setting (same unit as DEFAULT_SHOOTER_RPM / setTargetShooterRPM). Starts at
+    // DEFAULT_SHOOTER_RPM and can be adjusted during INIT. Only stored here: changing it does NOT
+    // command the motor; an OpMode passes it to setTargetShooterRPM() once running.
+    private double shooterRPMSetting = DEFAULT_SHOOTER_RPM;
+
     public DcMotor feederMotor = null;
     public Servo   nectarFeederServo = null;
     public Servo   pollenFeederServo = null;
@@ -574,6 +579,16 @@ public class RobotHardware {
     /** Returns the target flywheel (shooter) speed in RPM. */
     public double getTargetShooterRPM() {
         return targetShooterRPM;
+    }
+
+    /** Returns the shooter speed setting (same unit as {@link #DEFAULT_SHOOTER_RPM}). */
+    public double getShooterRPMSetting() {
+        return shooterRPMSetting;
+    }
+
+    /** Adjusts the shooter speed setting by {@code delta} (never below 0). Does not command the motor. */
+    public void adjustShooterRPMSetting(double delta) {
+        shooterRPMSetting = Math.max(0.0, shooterRPMSetting + delta);
     }
 
     public void startShooter() { setTargetShooterRPM(DEFAULT_SHOOTER_RPM); }

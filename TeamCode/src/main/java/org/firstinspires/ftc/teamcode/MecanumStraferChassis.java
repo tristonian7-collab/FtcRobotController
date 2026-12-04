@@ -9,6 +9,8 @@ import org.firstinspires.ftc.teamcode.hardware.RobotVision;
 import org.firstinspires.ftc.teamcode.telemetry.CommandLog;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 
+import java.util.Locale;
+
 /**
  * Driver TeleOp. All Driver Hub output goes through {@link RobotTelemetry}; D-pad Right/Left
  * cycle the STATE / COMMANDS / CONTROLLER / VISION views in both INIT and RUN.
@@ -20,6 +22,8 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  *   <li>R2 (analog): nectar gate, CLOSED at rest to OPEN at full press.</li>
  *   <li>L2 (analog): pollen feeder, RESTING at rest to PRESSED at full press.</li>
  *   <li>Circle (press): toggle ramp STOWED / DEPLOYED.</li>
+ *   <li>D-pad Up / Down (INIT only): shooter speed setting +/- 0.5 (same unit as
+ *       {@link RobotHardware#DEFAULT_SHOOTER_RPM}); used as the shooter target once running.</li>
  * </ul>
  * Servo positions live in {@link RobotHardware}; other tuning values are declared as locals
  * right next to the code that uses them.
@@ -64,7 +68,24 @@ public class MecanumStraferChassis extends LinearOpMode {
         ui.setHeader("Chassis INIT: cycling status light. Ready to drive!");
         ElapsedTime initColorTimer = new ElapsedTime();
         int initColorIndex = 0;
+        // D-pad Up/Down adjust the shooter speed setting during INIT (motor is not run here).
+        double shooterSettingStep = 0.5;
+        boolean lastDpadUp = false;
+        boolean lastDpadDown = false;
         while (!isStarted() && !isStopRequested()) {
+            boolean dpadUp = gamepad1.dpad_up;
+            boolean dpadDown = gamepad1.dpad_down;
+            if (dpadUp && !lastDpadUp) {
+                robot.adjustShooterRPMSetting(shooterSettingStep);
+                log.add(String.format(Locale.US, "Shooter setting %.1f", robot.getShooterRPMSetting()));
+            }
+            if (dpadDown && !lastDpadDown) {
+                robot.adjustShooterRPMSetting(-shooterSettingStep);
+                log.add(String.format(Locale.US, "Shooter setting %.1f", robot.getShooterRPMSetting()));
+            }
+            lastDpadUp = dpadUp;
+            lastDpadDown = dpadDown;
+
             if (initColorTimer.seconds() >= initCycleSecondsPerColor) {
                 initColorIndex = (initColorIndex + 1) % initCyclePositions.length;
                 initColorTimer.reset();
@@ -151,7 +172,7 @@ public class MecanumStraferChassis extends LinearOpMode {
                 robot.stowRamp();
             }
 
-            robot.setTargetShooterRPM(RobotHardware.DEFAULT_SHOOTER_RPM);
+            robot.setTargetShooterRPM(robot.getShooterRPMSetting());
 
             // 6. Status light tracks the firing position (touching the hive wall).
             double lightPwm;
