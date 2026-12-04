@@ -19,20 +19,18 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  *    b. Backward half a tile, lower the ramp, left half a tile, forward half a tile.
  *    c. Square against the wall (see squareAgainstWall), then run the intake for
  *       INTAKE_COLLECT_SECONDS to collect pollen.
- *    d. Raise the ramp while replaying the pickup legs in reverse (backward, right, forward
- *       half a tile each - no intake timer) to return to the starting position.
- *    e. Square against the wall again, then shoot again.
+ *    d. Raise the ramp and go straight to parking (no return trip, no second shot).
  * 3. If no code is seen (including if the webcam isn't mounted/configured), skip all of the
  *    above.
- * 4. Either way, park - 183cm left, then 61cm backward. The ramp is already up by now, so
- *    it can't hit the wall.
+ * 4. Either way, park on the same spot - left (183cm from the start, or 153cm after the
+ *    pickup, which already moved half a tile that way), then 61cm backward. The ramp is up by
+ *    now, so it can't hit the wall.
  * <p>
  * DIRECTION NOTE: RobotHardware's "forward" is the robot's physical BACK. The steps above are
  * written in RobotHardware terms, so the robot's real front/left/right is the opposite of every
  * moveForward/moveBackward/moveLeft/moveRight call in this file. (Physically: shoot, real-
  * forward half a tile, ramp down, real-right half a tile, real-back half a tile, intake, ramp
- * up while returning real-forward, real-left, real-back half a tile each to start, shoot, then park real-right 3 tiles and real-forward
- * 1 tile.)
+ * up, then park real-right (the rest of 3 tiles from the start) and real-forward 1 tile.)
  * <p>
  * All Driver Hub output goes through {@link RobotTelemetry}; D-pad Right/Left cycle the views at any time.
  * <p>
@@ -57,7 +55,7 @@ public class SecondaryParking extends LinearOpMode {
 
     // Wall squaring: gently push the robot's physical BACK into the wall to straighten it out.
     // Low power so the wheels slip instead of the robot climbing/bouncing; tune on the field.
-    public static final double WALL_SQUARE_POWER = 0.25;
+    public static final double WALL_SQUARE_POWER = 0.35;
     public static final long WALL_SQUARE_MS = 700;
     // ----------------------------
 
@@ -135,7 +133,7 @@ public class SecondaryParking extends LinearOpMode {
                 robot.deployRamp();
                 pause(250);
 
-                double pickupLeftCm = 30.0;
+                double pickupLeftCm = 60.0; // 1 TILE (was half a tile; fell short of the flower)
                 log.add("Pickup: left %.0fcm", pickupLeftCm);
                 robot.moveLeft(pickupLeftCm);
                 robot.stopDrive();
@@ -152,35 +150,11 @@ public class SecondaryParking extends LinearOpMode {
                 pause((long) (INTAKE_COLLECT_SECONDS * 1000));
                 robot.stopIntake();
 
-                // --- Return to starting position: replay the pickup legs in reverse ---
-                // (last leg first, each in the opposite direction; the intake timer is not replayed)
-                // Raise the ramp WHILE driving back (not while parking) so it can't hit the wall.
-                // setPosition() is non-blocking, so the servo swings up during the legs below.
-                log.add("Ramp up (while returning)");
+                // Flower collected - go straight to parking (no return trip, no 2nd shot).
+                // Raise the ramp before parking so it can't hit the wall.
+                log.add("Ramp up");
                 robot.stowRamp();
-
-                double returnBackwardCm = 30.0; // undoes pickup forward
-                log.add("Return: backward %.0fcm", returnBackwardCm);
-                robot.moveBackward(returnBackwardCm);
-                robot.stopDrive();
                 pause(250);
-
-                double returnRightCm = 30.0; // undoes pickup left
-                log.add("Return: right %.0fcm", returnRightCm);
-                robot.moveRight(returnRightCm);
-                robot.stopDrive();
-                pause(250);
-
-                double returnForwardCm = 30.0; // undoes pickup backward
-                log.add("Return: forward %.0fcm", returnForwardCm);
-                robot.moveForward(returnForwardCm);
-                robot.stopDrive();
-                squareAgainstWall();
-
-                // --- Shot 2 ---
-                log.add("Firing again");
-                ui.setHeader("secondaryparking: firing again");
-                fireShooter();
             } else {
                 log.add("Code NOT seen in %.0fs - skip shot", APRILTAG_WAIT_SECONDS);
             }
@@ -192,17 +166,35 @@ public class SecondaryParking extends LinearOpMode {
             robot.releasePollenFeeder();
 
             ui.setHeader("secondaryparking: parking");
-            // Physical: 3 tiles RIGHT, then 1 tile FORWARD (RobotHardware calls are reversed).
-            double parkRealRightCm = 183.0; // 3 x 24in TILES
-            log.add("Park: real-right %.0fcm", parkRealRightCm);
-            robot.moveLeft(parkRealRightCm);
-            robot.stopDrive();
-            pause(250);
-
+            // Physical park (RobotHardware calls are reversed), measured from the starting
+            // position. After the pickup the robot is already 60cm to the real-right of the start,
+            // so it only needs the remaining distance.
+            //   - Code seen:     RIGHT, then FORWARD.
+            //   - Code NOT seen: FORWARD, then RIGHT.
+            double parkRealRightCm = codeSeen
+                    ? 153.0  // 3.5 TILES minus the 60cm already covered by the pickup
+                    : 213.0; // 3.5 x 24in TILES from the starting position (was 3; fell short)
             double parkRealForwardCm = 61.0; // 1 x 24in TILE
-            log.add("Park: real-forward %.0fcm", parkRealForwardCm);
-            robot.moveBackward(parkRealForwardCm);
-            robot.stopDrive();
+
+            if (codeSeen) {
+                log.add("Park: real-right %.0fcm", parkRealRightCm);
+                robot.moveLeft(parkRealRightCm);
+                robot.stopDrive();
+                pause(250);
+
+                log.add("Park: real-forward %.0fcm", parkRealForwardCm);
+                robot.moveBackward(parkRealForwardCm);
+                robot.stopDrive();
+            } else {
+                log.add("Park: real-forward %.0fcm", parkRealForwardCm);
+                robot.moveBackward(parkRealForwardCm);
+                robot.stopDrive();
+                pause(250);
+
+                log.add("Park: real-right %.0fcm", parkRealRightCm);
+                robot.moveLeft(parkRealRightCm);
+                robot.stopDrive();
+            }
 
             log.add("Done");
             ui.setHeader("secondaryparking: done");
