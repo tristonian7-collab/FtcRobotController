@@ -22,10 +22,11 @@ public class StateTelemetry implements TelemetryView {
             telemetry.addLine("STATE: no robot hardware");
             return;
         }
-        // All three values are in the same unit as DEFAULT_SHOOTER_RPM (Actual is converted back
-        // with the same ticksPerRev used to command the motor).
-        telemetry.addData("Shooter(Config/Target/Actual)", "%.1f -> %.1f -> %.1f",
-                robot.getShooterRPMSetting(), robot.getTargetShooterRPM(), robot.getMotorRPM());
+        // All three values are in the same unit as DEFAULT_POLLEN_SHOOTER_RPM (Actual is converted
+        // back with the same pollenShooterTicksPerRev used to command the motor).
+        telemetry.addData("PollenShooter(Config/Target/Actual)", "%.1f -> %.1f -> %.1f",
+                robot.getPollenShooterRPMSetting(), robot.getTargetPollenShooterRPM(),
+                robot.getPollenShooterRPM());
         telemetry.addData("NectarShooter(Config/Target/Actual)", "%.1f -> %.1f -> %.1f",
                 robot.getNectarShooterRPMSetting(), robot.getTargetNectarShooterRPM(),
                 robot.getNectarShooterRPM());

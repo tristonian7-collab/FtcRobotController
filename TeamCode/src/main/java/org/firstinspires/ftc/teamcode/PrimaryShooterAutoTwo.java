@@ -17,7 +17,7 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * and rows 1-6 audience to far wall, as seen from the audience. One TILE = 24in (~61cm).
  * <p>
  * Path (physical directions):
- * 1. Ramp UP and both gates closed during INIT. On PLAY, spin up the shooter and shoot (C1).
+ * 1. Ramp UP and both gates closed during INIT. On PLAY, spin up the pollen shooter and shoot (C1).
  * 2. Lower the ramp while moving forward half a tile, then left 3 tiles (to column A), back
  *    half a tile (A1).
  * 3. Park on A5: raise the ramp while moving forward 4 tiles (A1 -> A5).
@@ -43,9 +43,9 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
     public static final long INIT_GATE_DELAY_MS = 2000;
 
     // How long to let the flywheel spin up after PLAY before the shot.
-    public static final long SHOOTER_SPIN_UP_MS = 2000;
+    public static final long POLLEN_SHOOTER_SPIN_UP_MS = 2000;
 
-    // How long to run the intake + shooter with the pollen gate open.
+    // How long to run the intake + pollen shooter with the pollen gate open.
     public static final double SHOOT_DURATION_SECONDS = 3.0;
 
     // NOTE: Movement distances are intentionally NOT defined here - see FILE RULE above.
@@ -90,17 +90,17 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
         if (opModeIsActive()) {
             ui.setHeader("primaryshooterautotwo: RUNNING");
 
-            log.add("Shooter spin-up");
-            robot.startShooter();
+            log.add("Pollen shooter spin-up");
+            robot.startPollenShooter();
 
             // Intake runs for the WHOLE run (on at PLAY, off at the very end).
             log.add("Intake on (whole run)");
             robot.startIntake();
-            pause(SHOOTER_SPIN_UP_MS);
+            pause(POLLEN_SHOOTER_SPIN_UP_MS);
 
             // --- Shot (C1) ---
             ui.setHeader("primaryshooterautotwo: shooting");
-            fireShooter();
+            firePollenShooter();
 
             // setPosition() is non-blocking, so the ramp swings down during the drive below.
             log.add("Ramp down (while moving)");
@@ -135,8 +135,8 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
             // Flywheel and intake run for the WHOLE run; stop both only at the very end.
             log.add("Intake off");
             robot.stopIntake();
-            log.add("Shooter off");
-            robot.stopShooter();
+            log.add("Pollen shooter off");
+            robot.stopPollenShooter();
 
             log.add("Done");
             ui.setHeader("primaryshooterautotwo: done");
@@ -147,11 +147,11 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
     }
 
     /**
-     * Fires through the POLLEN gate: intake on, open the pollen gate, run intake + shooter for
-     * SHOOT_DURATION_SECONDS, then close the gate. The intake is NOT stopped here - it runs for
+     * Fires through the POLLEN gate: intake on, open the pollen gate, run intake + pollen shooter
+     * for SHOOT_DURATION_SECONDS, then close the gate. The intake is NOT stopped here - it runs for
      * the whole run.
      */
-    private void fireShooter() {
+    private void firePollenShooter() {
         robot.startIntake();
 
         if (robot.isPollenGatePresent()) {
@@ -164,7 +164,7 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
         ElapsedTime fireTimer = new ElapsedTime();
         while (opModeIsActive() && fireTimer.seconds() < SHOOT_DURATION_SECONDS) {
             robot.startIntake();
-            robot.startShooter();
+            robot.startPollenShooter();
             ui.setHeader("primaryshooterautotwo: firing %.1f / %.1fs",
                     fireTimer.seconds(), SHOOT_DURATION_SECONDS);
             tick();

@@ -16,9 +16,9 @@ public class EncoderTest extends OpMode {
 
     @Override
     public void loop() {
-        test.setTargetShooterRPM(RobotHardware.DEFAULT_SHOOTER_RPM);
-        telemetry.addData("Target RPM", test.getTargetShooterRPM());
-        telemetry.addData("Motor Revs", test.getMotorRevs());
-        telemetry.addData("Motor RPM", test.getMotorRPM());
+        test.setTargetPollenShooterRPM(RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM);
+        telemetry.addData("Target RPM", test.getTargetPollenShooterRPM());
+        telemetry.addData("Motor Revs", test.getPollenShooterRevs());
+        telemetry.addData("Motor RPM", test.getPollenShooterRPM());
     }
 }

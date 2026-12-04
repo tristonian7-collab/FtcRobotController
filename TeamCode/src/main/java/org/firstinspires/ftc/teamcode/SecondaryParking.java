@@ -12,7 +12,7 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 /**
  * Autonomous OpMode named "secondaryparking".
  * Logic:
- * 1. Ramp UP (stowed) during INIT. On PLAY, spin up the shooter flywheel (gate stays closed,
+ * 1. Ramp UP (stowed) during INIT. On PLAY, spin up the pollen shooter flywheel (gate stays closed,
  *    nothing fires) and watch for an AprilTag ("code") for up to APRILTAG_WAIT_SECONDS.
  * 2. If any code is seen in that window (hive, audience group, or stray single tag):
  *    a. Shoot (via the POLLEN gate; the nectar gate stays closed).
@@ -97,8 +97,8 @@ public class SecondaryParking extends LinearOpMode {
         if (opModeIsActive()) {
             ui.setHeader("secondaryparking: RUNNING");
 
-            log.add("Shooter spin-up");
-            robot.startShooter();
+            log.add("Pollen shooter spin-up");
+            robot.startPollenShooter();
 
             log.add("Watching for code (%.0fs)", APRILTAG_WAIT_SECONDS);
             boolean codeSeen = false;
@@ -120,7 +120,7 @@ public class SecondaryParking extends LinearOpMode {
                 // --- Shot 1 ---
                 log.add("Code SEEN: %s - firing", describe(vision.getPrimary()));
                 ui.setHeader("secondaryparking: code seen - firing");
-                fireShooter();
+                firePollenShooter();
 
                 // --- Pickup maneuver (half a 24in / ~61cm TILE per leg) ---
                 double pickupBackwardCm = 30.0;
@@ -159,8 +159,8 @@ public class SecondaryParking extends LinearOpMode {
                 log.add("Code NOT seen in %.0fs - skip shot", APRILTAG_WAIT_SECONDS);
             }
 
-            log.add("Shooter off");
-            robot.stopShooter();
+            log.add("Pollen shooter off");
+            robot.stopPollenShooter();
 
             log.add("Pollen feeder resting");
             robot.releasePollenFeeder();
@@ -209,7 +209,7 @@ public class SecondaryParking extends LinearOpMode {
      * SHOOT_DURATION_SECONDS to fire, then closes the pollen gate again. The nectar gate is
      * left closed.
      */
-    private void fireShooter() {
+    private void firePollenShooter() {
         // Intake runs for the WHOLE firing period: from before the gate opens until after it closes.
         log.add("Intake on (firing)");
         robot.startIntake();
@@ -224,7 +224,7 @@ public class SecondaryParking extends LinearOpMode {
         ElapsedTime fireTimer = new ElapsedTime();
         while (opModeIsActive() && fireTimer.seconds() < SHOOT_DURATION_SECONDS) {
             robot.startIntake();
-            robot.startShooter();
+            robot.startPollenShooter();
             ui.setHeader("secondaryparking: firing %.1f / %.1fs", fireTimer.seconds(), SHOOT_DURATION_SECONDS);
             tick();
             idle();

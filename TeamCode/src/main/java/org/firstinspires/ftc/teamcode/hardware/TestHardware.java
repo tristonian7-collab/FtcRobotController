@@ -24,13 +24,15 @@ public class TestHardware {
     public DcMotor backRightDrive  = null;
     */
 
-    // --- Shooter / Intake Group ---
+    // --- Pollen Shooter / Intake Group ---
     // feederMotor rolls the ball into the robot (part of the intake group).
     // feederServo is a separate ranged (positional) gate servo that pushes the ball from the
-    // intake into the shooter by moving to an absolute position (not power-driven).
-    public DcMotor shooter     = null;
-    public double ticksPerRev;
-    public double targetShooterRPM   = 0.0;
+    // intake into the pollen shooter by moving to an absolute position (not power-driven).
+    // The pollen shooter's hardware config name is kept as "shooterMotor" for Driver Station
+    // compatibility.
+    public DcMotor pollenShooter = null;
+    public double pollenShooterTicksPerRev;
+    public double targetPollenShooterRPM = 0.0;
     /*
     public DcMotor feederMotor = null;
     public Servo   feederServo = null;
@@ -41,7 +43,7 @@ public class TestHardware {
     */
     /**
      * Initializes all hardware devices using the standard REV Hub configuration names.
-     * frontLeftDrive/frontRightDrive/backLeftDrive/backRightDrive/shooter
+     * frontLeftDrive/frontRightDrive/backLeftDrive/backRightDrive/pollenShooter
      * are required and will throw if missing from the configuration. feederMotor, feederServo,
      * statusLight, and imu are optional (left null if not found/configured) so calling code
      * should null-check them before use.
@@ -54,7 +56,7 @@ public class TestHardware {
         backLeftDrive   = hardwareMap.get(DcMotor.class, "backLeftDrive");
         backRightDrive  = hardwareMap.get(DcMotor.class, "backRightDrive");
         */
-        shooter         = hardwareMap.get(DcMotor.class, "shooterMotor");
+        pollenShooter   = hardwareMap.get(DcMotor.class, "shooterMotor");
 
         // Optional devices
         /*
@@ -99,7 +101,7 @@ public class TestHardware {
         frontRightDrive.setDirection(DcMotor.Direction.FORWARD);
         backRightDrive.setDirection(DcMotor.Direction.FORWARD);
         */
-        shooter.setDirection(DcMotor.Direction.FORWARD);
+        pollenShooter.setDirection(DcMotor.Direction.FORWARD);
         /*
         if (feederServo != null) {
             feederServo.setDirection(Servo.Direction.FORWARD);
@@ -116,21 +118,22 @@ public class TestHardware {
         backRightDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         */
         // Motor modes
-        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        ticksPerRev = shooter.getMotorType().getTicksPerRev();
-        if (ticksPerRev <= 0) {
+        pollenShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        pollenShooterTicksPerRev = pollenShooter.getMotorType().getTicksPerRev();
+        if (pollenShooterTicksPerRev <= 0) {
             // Default fallback for 1:1 bare motor encoders (REV HD Hex 1:1 / GoBILDA 1:1 = 28 ticks/rev)
-            ticksPerRev = 28.0;
+            pollenShooterTicksPerRev = 28.0;
         }
     }
 
-    public double getMotorRevs() {
-        return ticksPerRev > 0 ? shooter.getCurrentPosition() / ticksPerRev : 0;
+    public double getPollenShooterRevs() {
+        return pollenShooterTicksPerRev > 0
+                ? pollenShooter.getCurrentPosition() / pollenShooterTicksPerRev : 0;
     }
 
-    public double getMotorRPM() {
-        if (shooter instanceof DcMotorEx && ticksPerRev > 0) {
-            return ((DcMotorEx) shooter).getVelocity() / ticksPerRev * 60.0;
+    public double getPollenShooterRPM() {
+        if (pollenShooter instanceof DcMotorEx && pollenShooterTicksPerRev > 0) {
+            return ((DcMotorEx) pollenShooter).getVelocity() / pollenShooterTicksPerRev * 60.0;
         }
         return 0;
     }
@@ -209,21 +212,21 @@ public class TestHardware {
     }
     */
     /**
-     * Sets the target flywheel (shooter) speed in RPM using closed-loop velocity control via DcMotorEx.
+     * Sets the target flywheel (pollen shooter) speed in RPM using closed-loop velocity control via DcMotorEx.
      *
      * @param targetRPM Desired motor speed in Revolutions Per Minute
      */
-    public void setTargetShooterRPM(double targetRPM) {
-        this.targetShooterRPM = targetRPM;
-        if (shooter instanceof DcMotorEx && ticksPerRev > 0) {
-            double ticksPerSec = (targetRPM / 60.0) * ticksPerRev;
-            ((DcMotorEx) shooter).setVelocity(ticksPerSec);
+    public void setTargetPollenShooterRPM(double targetRPM) {
+        this.targetPollenShooterRPM = targetRPM;
+        if (pollenShooter instanceof DcMotorEx && pollenShooterTicksPerRev > 0) {
+            double ticksPerSec = (targetRPM / 60.0) * pollenShooterTicksPerRev;
+            ((DcMotorEx) pollenShooter).setVelocity(ticksPerSec);
         }
     }
 
-    /** Returns the target flywheel (shooter) speed in RPM. */
-    public double getTargetShooterRPM() {
-        return targetShooterRPM;
+    /** Returns the target flywheel (pollen shooter) speed in RPM. */
+    public double getTargetPollenShooterRPM() {
+        return targetPollenShooterRPM;
     }
 
     // --- Status Light (goBilda SKU: 3118-0808-0002 on Servo Port 1, "statusLight") ---

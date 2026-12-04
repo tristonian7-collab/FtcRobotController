@@ -63,32 +63,35 @@ public class RobotHardware {
     public DcMotor backLeftDrive   = null;
     public DcMotor backRightDrive  = null;
 
-    // --- Shooter / Intake Group ---
+    // --- Pollen Shooter / Intake Group ---
     // feederMotor rolls the ball into the robot (part of the intake group).
     // nectarFeederServo is a separate ranged (positional) gate servo that pushes the ball from the
-    // intake into the shooter by moving to an absolute position (not power-driven).
-    public DcMotor shooter     = null;
-    public double ticksPerRev;
-    public double targetShooterRPM   = 0.0;
+    // intake into the pollen shooter by moving to an absolute position (not power-driven).
+    // The pollen shooter's hardware config name is kept as "shooterMotor" for Driver Station
+    // compatibility.
+    public DcMotor pollenShooter = null;
+    public double pollenShooterTicksPerRev;
+    public double targetPollenShooterRPM = 0.0;
 
-    // Default target flywheel (shooter) speed in RPM, shared by every OpMode (TeleOp and
+    // Default target flywheel (pollen shooter) speed in RPM, shared by every OpMode (TeleOp and
     // Autonomous) so shooting speed stays consistent across modes. The getter/setter below
     // still allow an individual OpMode to override this with a different target RPM later if
     // ever needed; none currently do.
 
-    public static final double DEFAULT_SHOOTER_RPM = 25.0;
+    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 25.0;
 
-    // Shooter speed setting (same unit as DEFAULT_SHOOTER_RPM / setTargetShooterRPM). Starts at
-    // DEFAULT_SHOOTER_RPM and can be adjusted during INIT. Only stored here: changing it does NOT
-    // command the motor; an OpMode passes it to setTargetShooterRPM() once running.
-    private double shooterRPMSetting = DEFAULT_SHOOTER_RPM;
+    // Pollen shooter speed setting (same unit as DEFAULT_POLLEN_SHOOTER_RPM /
+    // setTargetPollenShooterRPM). Starts at DEFAULT_POLLEN_SHOOTER_RPM and can be adjusted during
+    // INIT. Only stored here: changing it does NOT command the motor; an OpMode passes it to
+    // setTargetPollenShooterRPM() once running.
+    private double pollenShooterRPMSetting = DEFAULT_POLLEN_SHOOTER_RPM;
 
-    // --- Nectar Shooter (2nd flywheel, same motor configuration as the shooter) ---
+    // --- Nectar Shooter (2nd flywheel, same motor configuration as the pollen shooter) ---
     public DcMotor nectarShooter = null;
     public double nectarShooterTicksPerRev;
     public double targetNectarShooterRPM = 0.0;
 
-    // Default target nectar shooter speed, same unit and starting value as DEFAULT_SHOOTER_RPM.
+    // Default target nectar shooter speed, same unit and starting value as DEFAULT_POLLEN_SHOOTER_RPM.
     public static final double DEFAULT_NECTAR_SHOOTER_RPM = 25.0;
 
     // Nectar shooter speed setting (same unit as DEFAULT_NECTAR_SHOOTER_RPM). Starts at
@@ -108,7 +111,7 @@ public class RobotHardware {
 
     /**
      * Initializes all hardware devices using the standard REV Hub configuration names.
-     * frontLeftDrive/frontRightDrive/backLeftDrive/backRightDrive/shooter/nectarShooter
+     * frontLeftDrive/frontRightDrive/backLeftDrive/backRightDrive/pollenShooter/nectarShooter
      * are required and will throw if missing from the configuration. feederMotor, nectarFeederServo,
      * statusLight, and imu are optional (left null if not found/configured) so calling code
      * should null-check them before use.
@@ -119,7 +122,7 @@ public class RobotHardware {
         frontRightDrive = hardwareMap.get(DcMotor.class, "frontRightDrive");
         backLeftDrive   = hardwareMap.get(DcMotor.class, "backLeftDrive");
         backRightDrive  = hardwareMap.get(DcMotor.class, "backRightDrive");
-        shooter         = hardwareMap.get(DcMotor.class, "shooterMotor");
+        pollenShooter   = hardwareMap.get(DcMotor.class, "shooterMotor");
         nectarShooter   = hardwareMap.get(DcMotor.class, "nectarShooter");
 
         // Optional devices
@@ -167,7 +170,7 @@ public class RobotHardware {
         backLeftDrive.setDirection(DcMotor.Direction.REVERSE);
         frontRightDrive.setDirection(DcMotor.Direction.FORWARD);
         backRightDrive.setDirection(DcMotor.Direction.FORWARD);
-        shooter.setDirection(DcMotor.Direction.FORWARD);
+        pollenShooter.setDirection(DcMotor.Direction.FORWARD);
         nectarShooter.setDirection(DcMotor.Direction.FORWARD);
         if (nectarFeederServo != null) {
             nectarFeederServo.setDirection(Servo.Direction.FORWARD);
@@ -189,11 +192,11 @@ public class RobotHardware {
         backRightDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         // Motor modes
-        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        ticksPerRev = shooter.getMotorType().getTicksPerRev();
-        if (ticksPerRev <= 0) {
+        pollenShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        pollenShooterTicksPerRev = pollenShooter.getMotorType().getTicksPerRev();
+        if (pollenShooterTicksPerRev <= 0) {
             // Default fallback for 1:1 bare motor encoders (REV HD Hex 1:1 / GoBILDA 1:1 = 28 ticks/rev)
-            ticksPerRev = 28.0;
+            pollenShooterTicksPerRev = 28.0;
         }
         nectarShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         nectarShooterTicksPerRev = nectarShooter.getMotorType().getTicksPerRev();
@@ -244,13 +247,14 @@ public class RobotHardware {
         }
     }
 
-    public double getMotorRevs() {
-        return ticksPerRev > 0 ? shooter.getCurrentPosition() / ticksPerRev : 0;
+    public double getPollenShooterRevs() {
+        return pollenShooterTicksPerRev > 0
+                ? pollenShooter.getCurrentPosition() / pollenShooterTicksPerRev : 0;
     }
 
-    public double getMotorRPM() {
-        if (shooter instanceof DcMotorEx && ticksPerRev > 0) {
-            return ((DcMotorEx) shooter).getVelocity() / ticksPerRev * 60.0;
+    public double getPollenShooterRPM() {
+        if (pollenShooter instanceof DcMotorEx && pollenShooterTicksPerRev > 0) {
+            return ((DcMotorEx) pollenShooter).getVelocity() / pollenShooterTicksPerRev * 60.0;
         }
         return 0;
     }
@@ -597,35 +601,35 @@ public class RobotHardware {
 
 
     /**
-     * Sets the target flywheel (shooter) speed in RPM using closed-loop velocity control via DcMotorEx.
+     * Sets the target flywheel (pollen shooter) speed in RPM using closed-loop velocity control via DcMotorEx.
      *
      * @param targetRPM Desired motor speed in Revolutions Per Minute
      */
-    public void setTargetShooterRPM(double targetRPM) {
-        this.targetShooterRPM = targetRPM;
-        if (shooter instanceof DcMotorEx && ticksPerRev > 0) {
-            double ticksPerSec = (targetRPM / 60.0) * ticksPerRev;
-            ((DcMotorEx) shooter).setVelocity(ticksPerSec);
+    public void setTargetPollenShooterRPM(double targetRPM) {
+        this.targetPollenShooterRPM = targetRPM;
+        if (pollenShooter instanceof DcMotorEx && pollenShooterTicksPerRev > 0) {
+            double ticksPerSec = (targetRPM / 60.0) * pollenShooterTicksPerRev;
+            ((DcMotorEx) pollenShooter).setVelocity(ticksPerSec);
         }
     }
 
-    /** Returns the target flywheel (shooter) speed in RPM. */
-    public double getTargetShooterRPM() {
-        return targetShooterRPM;
+    /** Returns the target flywheel (pollen shooter) speed in RPM. */
+    public double getTargetPollenShooterRPM() {
+        return targetPollenShooterRPM;
     }
 
-    /** Returns the shooter speed setting (same unit as {@link #DEFAULT_SHOOTER_RPM}). */
-    public double getShooterRPMSetting() {
-        return shooterRPMSetting;
+    /** Returns the pollen shooter speed setting (same unit as {@link #DEFAULT_POLLEN_SHOOTER_RPM}). */
+    public double getPollenShooterRPMSetting() {
+        return pollenShooterRPMSetting;
     }
 
-    /** Adjusts the shooter speed setting by {@code delta} (never below 0). Does not command the motor. */
-    public void adjustShooterRPMSetting(double delta) {
-        shooterRPMSetting = Math.max(0.0, shooterRPMSetting + delta);
+    /** Adjusts the pollen shooter speed setting by {@code delta} (never below 0). Does not command the motor. */
+    public void adjustPollenShooterRPMSetting(double delta) {
+        pollenShooterRPMSetting = Math.max(0.0, pollenShooterRPMSetting + delta);
     }
 
-    public void startShooter() { setTargetShooterRPM(DEFAULT_SHOOTER_RPM); }
-    public void stopShooter()  { setTargetShooterRPM(0.0); }
+    public void startPollenShooter() { setTargetPollenShooterRPM(DEFAULT_POLLEN_SHOOTER_RPM); }
+    public void stopPollenShooter()  { setTargetPollenShooterRPM(0.0); }
 
     /**
      * Sets the target nectar shooter speed in RPM using closed-loop velocity control via DcMotorEx.

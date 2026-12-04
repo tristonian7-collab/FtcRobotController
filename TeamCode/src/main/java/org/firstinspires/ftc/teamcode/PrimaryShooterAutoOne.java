@@ -17,7 +17,7 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * the audience. One TILE = 24in (~61cm).
  * <p>
  * Path (physical directions):
- * 1. Ramp UP during INIT. On PLAY, spin up the shooter, then shoot (C1).
+ * 1. Ramp UP during INIT. On PLAY, spin up the pollen shooter, then shoot (C1).
  * 2. Forward half a tile, then left 3 tiles (to the column A wall) while lowering the ramp,
  *    then back half a tile into the A1 corner.
  * 3. Hold in place for PICKUP_HOLD_MS.
@@ -50,9 +50,9 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     public static final long INIT_GATE_DELAY_MS = 2000;
 
     // How long to let the flywheel spin up after PLAY before the first shot.
-    public static final long SHOOTER_SPIN_UP_MS = 2000;
+    public static final long POLLEN_SHOOTER_SPIN_UP_MS = 2000;
 
-    // How long to run the intake + shooter with the pollen gate open, per shot.
+    // How long to run the intake + pollen shooter with the pollen gate open, per shot.
     public static final double SHOOT_DURATION_SECONDS = 3.0;
 
     // How long to hold still at A1 (ramp down) before heading back to the starting position.
@@ -104,17 +104,17 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         if (opModeIsActive()) {
             ui.setHeader("primaryshooterautoone: RUNNING");
 
-            log.add("Shooter spin-up");
-            robot.startShooter();
+            log.add("Pollen shooter spin-up");
+            robot.startPollenShooter();
 
             // Intake runs for the WHOLE run (on at PLAY, off at the very end).
             log.add("Intake on (whole run)");
             robot.startIntake();
-            pause(SHOOTER_SPIN_UP_MS);
+            pause(POLLEN_SHOOTER_SPIN_UP_MS);
 
             // --- Shot 1 (C1) ---
             ui.setHeader("primaryshooterautoone: shot 1");
-            fireShooter();
+            firePollenShooter();
 
             // --- To column A and pick up ---
             double toPickupForwardCm = 30.0; // half a TILE
@@ -189,7 +189,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             if (codeSeen) {
                 log.add("Code SEEN - shot 2");
                 ui.setHeader("primaryshooterautoone: shot 2");
-                fireShooter();
+                firePollenShooter();
             } else {
                 log.add("Code NOT seen in %.0fs - skip shot 2", C6_APRILTAG_WAIT_SECONDS);
             }
@@ -212,8 +212,8 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             // Flywheel and intake run for the WHOLE run; stop both only at the very end.
             log.add("Intake off");
             robot.stopIntake();
-            log.add("Shooter off");
-            robot.stopShooter();
+            log.add("Pollen shooter off");
+            robot.stopPollenShooter();
 
             log.add("Done");
             ui.setHeader("primaryshooterautoone: done");
@@ -224,11 +224,11 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     }
 
     /**
-     * Fires through the POLLEN gate: intake on, open the pollen gate, run intake + shooter for
-     * SHOOT_DURATION_SECONDS, then close the gate. The intake is NOT stopped here - it runs for
-     * the whole run. The shooter is left spinning.
+     * Fires through the POLLEN gate: intake on, open the pollen gate, run intake + pollen shooter
+     * for SHOOT_DURATION_SECONDS, then close the gate. The intake is NOT stopped here - it runs for
+     * the whole run. The pollen shooter is left spinning.
      */
-    private void fireShooter() {
+    private void firePollenShooter() {
         robot.startIntake();
 
         if (robot.isPollenGatePresent()) {
@@ -241,7 +241,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         ElapsedTime fireTimer = new ElapsedTime();
         while (opModeIsActive() && fireTimer.seconds() < SHOOT_DURATION_SECONDS) {
             robot.startIntake();
-            robot.startShooter();
+            robot.startPollenShooter();
             ui.setHeader("primaryshooterautoone: firing %.1f / %.1fs",
                     fireTimer.seconds(), SHOOT_DURATION_SECONDS);
             tick();

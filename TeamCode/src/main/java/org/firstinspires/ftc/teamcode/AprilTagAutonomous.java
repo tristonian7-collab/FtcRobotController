@@ -18,7 +18,7 @@ import java.util.List;
 public class AprilTagAutonomous extends LinearOpMode {
 
     // Centralized hardware map shared across all OpModes (4-motor Mecanum drivetrain,
-    // shooter, and intake group: feederMotor/feederServo)
+    // pollen shooter, and intake group: feederMotor/feederServo)
     private final RobotHardware robot = new RobotHardware();
 
     /* Vision members */
@@ -34,7 +34,7 @@ public class AprilTagAutonomous extends LinearOpMode {
 
     @Override
     public void runOpMode() {
-        // Initialize all hardware devices (drivetrain, shooter, intake group, IMU)
+        // Initialize all hardware devices (drivetrain, pollen shooter, intake group, IMU)
         // using the shared hardware map
         try {
             robot.init(hardwareMap);
@@ -88,7 +88,7 @@ public class AprilTagAutonomous extends LinearOpMode {
                 if (Math.abs(rangeError) < 1.0 && Math.abs(headingError) < 2.0) {
                     // Stop and Fire
                     robot.driveMecanum(0, 0, 0);
-                    fireShooter();
+                    firePollenShooter();
                     break; // End autonomous after firing
                 } else {
                     // Drive to target
@@ -122,7 +122,7 @@ public class AprilTagAutonomous extends LinearOpMode {
             telemetry.addData("Y Controller Angle (Stick)", gamepad1.left_stick_y);
             YawPitchRollAngles orientation = robot.imu.getRobotYawPitchRollAngles();
             telemetry.addData("Y Controller Angle (Pitch)", orientation.getPitch(AngleUnit.DEGREES));
-            telemetry.addData("Shooter RPM", "%.1f", robot.getMotorRPM());
+            telemetry.addData("Pollen Shooter RPM", "%.1f", robot.getPollenShooterRPM());
             telemetry.update();
             sleep(10);
         }
@@ -156,14 +156,14 @@ public class AprilTagAutonomous extends LinearOpMode {
         return null;
     }
 
-    private void fireShooter() {
+    private void firePollenShooter() {
         telemetry.addData("Action", "Firing!!!");
         telemetry.update();
 
-        robot.setTargetShooterRPM(RobotHardware.DEFAULT_SHOOTER_RPM);
-        telemetry.addData("Shooter RPM", "%.1f", robot.getMotorRPM());
+        robot.setTargetPollenShooterRPM(RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM);
+        telemetry.addData("Pollen Shooter RPM", "%.1f", robot.getPollenShooterRPM());
         telemetry.update();
-        sleep(2000); // Wait for shooter to spin up
+        sleep(2000); // Wait for pollen shooter to spin up
 
         // Feed through the POLLEN gate (never the nectar gate in autonomous). Intake runs for the
         // whole firing period: on before the gate opens, off after it closes.
@@ -174,6 +174,6 @@ public class AprilTagAutonomous extends LinearOpMode {
         sleep(250);  // let the gate finish closing
         robot.setIntakePower(0.0);
 
-        robot.setTargetShooterRPM(0);
+        robot.setTargetPollenShooterRPM(0);
     }
 }

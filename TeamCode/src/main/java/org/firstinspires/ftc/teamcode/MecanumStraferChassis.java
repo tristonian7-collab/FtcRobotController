@@ -175,7 +175,7 @@ public class MecanumStraferChassis extends LinearOpMode {
                 robot.stowRamp();
             }
 
-            robot.setTargetShooterRPM(robot.getShooterRPMSetting());
+            robot.setTargetPollenShooterRPM(robot.getPollenShooterRPMSetting());
             robot.setTargetNectarShooterRPM(robot.getNectarShooterRPMSetting());
 
             // 6. Status light tracks the firing position (touching the hive wall).
