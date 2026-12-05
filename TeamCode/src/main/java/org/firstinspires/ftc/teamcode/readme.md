@@ -64,9 +64,10 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
 * The pollen shooter runs continuously at the pollen shooter setting (starts at
   `DEFAULT_POLLEN_SHOOTER_RPM`). STATE telemetry shows `PollenShooter(Config/Target/Actual)`, all in
   the same unit as `DEFAULT_POLLEN_SHOOTER_RPM`.
-* The nectar shooter runs continuously at its own setting (starts at `DEFAULT_NECTAR_SHOOTER_RPM`).
-  During INIT, D-pad Up/Down change that setting by 0.5. STATE telemetry shows
-  `NectarShooter(Config/Target/Actual)` in the same unit.
+* The nectar shooter is open loop (motor power only, no encoder/velocity control) and runs
+  continuously at its own setting in % power (starts at `DEFAULT_NECTAR_SHOOTER_POWER_PERCENT`,
+  60%). During INIT, D-pad Up/Down change that setting by 0.5%. STATE telemetry shows
+  `NectarShooter(Config/Target/Actual)` in % power.
 * Status light: white = no tag, red = tag seen but out of range, green = tag in range (130-150 cm).
   The light cycles through colors during INIT to confirm wiring.
 

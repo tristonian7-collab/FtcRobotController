@@ -86,18 +86,19 @@ public class RobotHardware {
     // setTargetPollenShooterRPM() once running.
     private double pollenShooterRPMSetting = DEFAULT_POLLEN_SHOOTER_RPM;
 
-    // --- Nectar Shooter (2nd flywheel, same motor configuration as the pollen shooter) ---
+    // --- Nectar Shooter (2nd flywheel) ---
+    // Open loop: driven by motor power only (RUN_WITHOUT_ENCODER), no velocity/RPM control.
+    // All nectar shooter values are in % power (0-100).
     public DcMotor nectarShooter = null;
-    public double nectarShooterTicksPerRev;
-    public double targetNectarShooterRPM = 0.0;
+    public double targetNectarShooterPowerPercent = 0.0;
 
-    // Default target nectar shooter speed, same unit as DEFAULT_POLLEN_SHOOTER_RPM.
-    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 2.0;
+    // Default nectar shooter power, in % (60.0 = 60% power).
+    public static final double DEFAULT_NECTAR_SHOOTER_POWER_PERCENT = 60.0;
 
-    // Nectar shooter speed setting (same unit as DEFAULT_NECTAR_SHOOTER_RPM). Starts at
-    // DEFAULT_NECTAR_SHOOTER_RPM and can be adjusted during INIT. Only stored here: changing it
-    // does NOT command the motor; an OpMode passes it to setTargetNectarShooterRPM() once running.
-    private double nectarShooterRPMSetting = DEFAULT_NECTAR_SHOOTER_RPM;
+    // Nectar shooter power setting in % (0-100). Starts at DEFAULT_NECTAR_SHOOTER_POWER_PERCENT and
+    // can be adjusted during INIT. Only stored here: changing it does NOT command the motor; an
+    // OpMode passes it to setNectarShooterPowerPercent() once running.
+    private double nectarShooterPowerPercentSetting = DEFAULT_NECTAR_SHOOTER_POWER_PERCENT;
 
     public DcMotor feederMotor = null;
     public Servo   nectarFeederServo = null;
@@ -198,12 +199,8 @@ public class RobotHardware {
             // Default fallback for 1:1 bare motor encoders (REV HD Hex 1:1 / GoBILDA 1:1 = 28 ticks/rev)
             pollenShooterTicksPerRev = 28.0;
         }
-        nectarShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        nectarShooterTicksPerRev = nectarShooter.getMotorType().getTicksPerRev();
-        if (nectarShooterTicksPerRev <= 0) {
-            // Default fallback for 1:1 bare motor encoders (REV HD Hex 1:1 / GoBILDA 1:1 = 28 ticks/rev)
-            nectarShooterTicksPerRev = 28.0;
-        }
+        // Nectar shooter is open loop (power only, encoder not used).
+        nectarShooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
     }
 
     /**
@@ -259,16 +256,9 @@ public class RobotHardware {
         return 0;
     }
 
-    public double getNectarShooterRevs() {
-        return nectarShooterTicksPerRev > 0
-                ? nectarShooter.getCurrentPosition() / nectarShooterTicksPerRev : 0;
-    }
-
-    public double getNectarShooterRPM() {
-        if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
-            return ((DcMotorEx) nectarShooter).getVelocity() / nectarShooterTicksPerRev * 60.0;
-        }
-        return 0;
+    /** Power the hub reports for the nectar shooter motor, in % (0-100). */
+    public double getNectarShooterPowerPercent() {
+        return nectarShooter != null ? nectarShooter.getPower() * 100.0 : 0;
     }
 
     /** IMU heading (yaw) in degrees, CCW positive; NaN if the IMU is not configured. */
@@ -632,35 +622,35 @@ public class RobotHardware {
     public void stopPollenShooter()  { setTargetPollenShooterRPM(0.0); }
 
     /**
-     * Sets the target nectar shooter speed in RPM using closed-loop velocity control via DcMotorEx.
+     * Sets the nectar shooter power open loop (no velocity control).
      *
-     * @param targetRPM Desired motor speed in Revolutions Per Minute
+     * @param percent Desired motor power in % (clamped to 0-100)
      */
-    public void setTargetNectarShooterRPM(double targetRPM) {
-        this.targetNectarShooterRPM = targetRPM;
-        if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
-            double ticksPerSec = (targetRPM / 60.0) * nectarShooterTicksPerRev;
-            ((DcMotorEx) nectarShooter).setVelocity(ticksPerSec);
+    public void setNectarShooterPowerPercent(double percent) {
+        this.targetNectarShooterPowerPercent = Math.max(0.0, Math.min(100.0, percent));
+        if (nectarShooter != null) {
+            nectarShooter.setPower(targetNectarShooterPowerPercent / 100.0);
         }
     }
 
-    /** Returns the target nectar shooter speed in RPM. */
-    public double getTargetNectarShooterRPM() {
-        return targetNectarShooterRPM;
+    /** Returns the last commanded nectar shooter power, in %. */
+    public double getTargetNectarShooterPowerPercent() {
+        return targetNectarShooterPowerPercent;
     }
 
-    /** Returns the nectar shooter speed setting (same unit as {@link #DEFAULT_NECTAR_SHOOTER_RPM}). */
-    public double getNectarShooterRPMSetting() {
-        return nectarShooterRPMSetting;
+    /** Returns the nectar shooter power setting, in % (0-100). */
+    public double getNectarShooterPowerPercentSetting() {
+        return nectarShooterPowerPercentSetting;
     }
 
-    /** Adjusts the nectar shooter speed setting by {@code delta} (never below 0). Does not command the motor. */
-    public void adjustNectarShooterRPMSetting(double delta) {
-        nectarShooterRPMSetting = Math.max(0.0, nectarShooterRPMSetting + delta);
+    /** Adjusts the nectar shooter power setting by {@code delta} % (kept within 0-100). Does not command the motor. */
+    public void adjustNectarShooterPowerPercentSetting(double delta) {
+        nectarShooterPowerPercentSetting =
+                Math.max(0.0, Math.min(100.0, nectarShooterPowerPercentSetting + delta));
     }
 
-    public void startNectarShooter() { setTargetNectarShooterRPM(DEFAULT_NECTAR_SHOOTER_RPM); }
-    public void stopNectarShooter()  { setTargetNectarShooterRPM(0.0); }
+    public void startNectarShooter() { setNectarShooterPowerPercent(DEFAULT_NECTAR_SHOOTER_POWER_PERCENT); }
+    public void stopNectarShooter()  { setNectarShooterPowerPercent(0.0); }
 
     // --- Status Light (goBilda SKU: 3118-0808-0002 on Servo Port 1, "statusLight") ---
     // Full Range Servo config PWM pulse width positions:
