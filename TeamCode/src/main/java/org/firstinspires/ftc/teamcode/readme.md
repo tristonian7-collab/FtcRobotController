@@ -45,7 +45,7 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
 |---|---|---|---|
 | MecanumStraferChassis | `MecanumStraferChassis` | TeleOp | Main driving OpMode (controls below). |
 | primaryshooterauto | `PrimaryShooterAuto` | Auto | Feeder/gate shooting sequence; wheels currently disabled for testing. |
-| secondaryparking | `SecondaryParking` | Auto | Spins up the pollen shooter and watches for an AprilTag for up to 15 s. If one is seen it fires (about 3 s), then always parks: 60 cm backward, then 180 cm left. |
+| secondaryparking | `SecondaryParking` | Auto | Spins up the pollen shooter and watches for an AprilTag for up to 15 s. If one is seen it fires (about 3 s), then always parks: 60 cm backward, then 180 cm left, then a final 30 cm to the real-right. The intake runs for the whole run. |
 | AprilTag Auto Firing | `AprilTagAutonomous` | Auto | Tracks an AprilTag and fires. |
 | AprilTag Light Detector | `AprilTagLightDetector` | TeleOp | Vision diagnostic. |
 | AprilTag Distance Test | `DistanceTest` | TeleOp | Reads tag range for calibration. |

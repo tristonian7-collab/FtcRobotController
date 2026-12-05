@@ -25,6 +25,9 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * 4. Either way, park on the same spot - left (183cm from the start, or 153cm after the
  *    pickup, which already moved half a tile that way), then 61cm backward. The ramp is up by
  *    now, so it can't hit the wall.
+ * 5. Finally, move 30cm to the real-right.
+ * <p>
+ * INTAKE RULE: the intake runs for the WHOLE run, from PLAY until the end of the path.
  * <p>
  * DIRECTION NOTE: RobotHardware's "forward" is the robot's physical BACK. The steps above are
  * written in RobotHardware terms, so the robot's real front/left/right is the opposite of every
@@ -97,6 +100,10 @@ public class SecondaryParking extends LinearOpMode {
         if (opModeIsActive()) {
             ui.setHeader("secondaryparking: RUNNING");
 
+            // INTAKE RULE: intake stays on for the whole run (stopped only at the very end).
+            log.add("Intake on (whole run)");
+            robot.startIntake();
+
             log.add("Pollen shooter spin-up");
             robot.startPollenShooter();
 
@@ -145,10 +152,9 @@ public class SecondaryParking extends LinearOpMode {
                 robot.stopDrive();
                 squareAgainstWall();
 
+                // Intake is already running (INTAKE RULE); just hold here to collect.
                 log.add("Intake collect %.1fs", INTAKE_COLLECT_SECONDS);
-                robot.startIntake();
                 pause((long) (INTAKE_COLLECT_SECONDS * 1000));
-                robot.stopIntake();
 
                 // Flower collected - go straight to parking (no return trip, no 2nd shot).
                 // Raise the ramp before parking so it can't hit the wall.
@@ -174,7 +180,9 @@ public class SecondaryParking extends LinearOpMode {
             double parkRealRightCm = codeSeen
                     ? 153.0  // 3.5 TILES minus the 60cm already covered by the pickup
                     : 213.0; // 3.5 x 24in TILES from the starting position (was 3; fell short)
-            double parkRealForwardCm = 61.0; // 1 x 24in TILE
+            double parkRealForwardCm = codeSeen
+                    ? 61.0  // 1 x 24in TILE
+                    : 46.0; // 1 TILE minus 15cm (no shot: first move is this forward leg)
 
             if (codeSeen) {
                 log.add("Park: real-right %.0fcm", parkRealRightCm);
@@ -195,6 +203,16 @@ public class SecondaryParking extends LinearOpMode {
                 robot.moveLeft(parkRealRightCm);
                 robot.stopDrive();
             }
+            pause(250);
+
+            // Final leg: real-right (RobotHardware moveLeft, see DIRECTION NOTE).
+            double finalRealRightCm = 30.0;
+            log.add("Final: real-right %.0fcm", finalRealRightCm);
+            robot.moveLeft(finalRealRightCm);
+            robot.stopDrive();
+
+            log.add("Intake off");
+            robot.stopIntake();
 
             log.add("Done");
             ui.setHeader("secondaryparking: done");
@@ -207,7 +225,7 @@ public class SecondaryParking extends LinearOpMode {
     /**
      * Opens the POLLEN gate (pollen feeder pressed), runs the intake group for
      * SHOOT_DURATION_SECONDS to fire, then closes the pollen gate again. The nectar gate is
-     * left closed.
+     * left closed. The intake is left running afterwards (INTAKE RULE).
      */
     private void firePollenShooter() {
         // Intake runs for the WHOLE firing period: from before the gate opens until after it closes.
@@ -232,10 +250,8 @@ public class SecondaryParking extends LinearOpMode {
 
         log.add("Pollen gate closed");
         robot.releasePollenFeeder();
-        pause(250); // let the gate finish closing before the intake stops
-
-        log.add("Intake off");
-        robot.stopIntake();
+        pause(250); // let the gate finish closing
+        // Intake intentionally NOT stopped here: it runs for the whole run (INTAKE RULE).
     }
 
     /**
