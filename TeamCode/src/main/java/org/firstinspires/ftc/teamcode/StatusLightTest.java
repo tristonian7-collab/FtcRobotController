@@ -19,7 +19,7 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
  * RobotHardware plus several points across the full 0.0-1.0 range) so you can visually confirm
  * the light is responding without even needing to press START.
  */
-@TeleOp(name = "Status Light Test", group = "Test")
+//@TeleOp(name = "Status Light Test", group = "Test")
 public class StatusLightTest extends LinearOpMode {
 
     // Centralized hardware map - same class every other OpMode uses

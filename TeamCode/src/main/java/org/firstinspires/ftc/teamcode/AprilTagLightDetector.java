@@ -12,7 +12,7 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 
 import java.util.List;
 
-@TeleOp(name = "AprilTag Light Detector", group = "Vision")
+//@TeleOp(name = "AprilTag Light Detector", group = "Vision")
 public class AprilTagLightDetector extends LinearOpMode {
 
     // Centralized hardware map shared across all OpModes

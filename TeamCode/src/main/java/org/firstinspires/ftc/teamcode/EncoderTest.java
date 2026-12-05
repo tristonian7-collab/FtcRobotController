@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 
-@TeleOp
+//@TeleOp
 public class EncoderTest extends OpMode {
     RobotHardware test = new RobotHardware();
 

@@ -14,7 +14,7 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 
 import java.util.List;
 
-@Autonomous(name="AprilTag Auto Firing", group="Robot")
+//@Autonomous(name="AprilTag Auto Firing", group="Robot")
 public class AprilTagAutonomous extends LinearOpMode {
 
     // Centralized hardware map shared across all OpModes (4-motor Mecanum drivetrain,

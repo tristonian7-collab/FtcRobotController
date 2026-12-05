@@ -14,7 +14,7 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 
 import java.util.List;
 
-@TeleOp(name = "AprilTag Distance Test", group = "Vision")
+//@TeleOp(name = "AprilTag Distance Test", group = "Vision")
 public class DistanceTest extends LinearOpMode {
 
     // --- Status Light PWM Positions ---
