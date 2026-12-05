@@ -37,6 +37,8 @@ public class MecanumStraferChassis extends LinearOpMode {
 
     // Speed multiplier (1.0 = 100% full speed capacity)
     private double maxDrivePower = 1.0;
+    // Turn-only multiplier for the right stick (auto turns at ~0.3)
+    private double maxTurnPower = 0.6;
 
     @Override
     public void runOpMode() {
@@ -120,7 +122,7 @@ public class MecanumStraferChassis extends LinearOpMode {
             // 1. Joystick inputs (invert left_stick_y: up reads negative)
             double forward = -gamepad1.left_stick_y * maxDrivePower;
             double strafe  =  gamepad1.left_stick_x * maxDrivePower;
-            double turn    =  gamepad1.right_stick_x * maxDrivePower;
+            double turn    =  gamepad1.right_stick_x * maxTurnPower;
             robot.driveMecanum(forward, strafe, turn);
 
             // 2. Intake: R1 held
