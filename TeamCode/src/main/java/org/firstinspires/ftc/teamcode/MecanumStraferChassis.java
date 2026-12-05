@@ -38,7 +38,7 @@ public class MecanumStraferChassis extends LinearOpMode {
     // Speed multiplier (1.0 = 100% full speed capacity)
     private double maxDrivePower = 1.0;
     // Turn-only multiplier for the right stick (auto turns at ~0.3)
-    private double maxTurnPower = 0.6;
+    private double maxTurnPower = 0.8;
 
     @Override
     public void runOpMode() {

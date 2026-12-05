@@ -19,7 +19,7 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * Path (physical directions):
  * 1. Ramp UP and both gates closed during INIT. On PLAY, spin up the pollen shooter and shoot (C1).
  * 2. Lower the ramp while moving forward half a tile, then left 3 tiles (to column A), back
- *    half a tile (A1).
+ *    half a tile + 15cm (A1 corner).
  * 3. Park on A5: raise the ramp while moving forward 4 tiles (A1 -> A5).
  * <p>
  * DIRECTION NOTE: RobotHardware's "forward" is the robot's physical BACK (and so its left/right
@@ -46,7 +46,7 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
     public static final long POLLEN_SHOOTER_SPIN_UP_MS = 2000;
 
     // How long to run the intake + pollen shooter with the pollen gate open.
-    public static final double SHOOT_DURATION_SECONDS = 3.0;
+    public static final double SHOOT_DURATION_SECONDS = 5.0;
 
     // NOTE: Movement distances are intentionally NOT defined here - see FILE RULE above.
     // ----------------------------
@@ -117,11 +117,13 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
             robot.stopDrive();
             pause(250);
 
-            double backCm = 30.0; // half a TILE -> A1
+            double backCm = 45.0; // half a TILE + 15cm extra -> A1 corner
             log.add("Real-back %.0fcm (to A1)", backCm);
             robot.moveForward(backCm);
             robot.stopDrive();
-            pause(250);
+            long firstCornerWaitMs = 1000; // wait at the A1 corner (was 250ms)
+            log.add("Waiting %.1fs at A1 corner", firstCornerWaitMs / 1000.0);
+            pause(firstCornerWaitMs);
             robot.moveLeft(30);
             // --- Park on A5 ---
             ui.setHeader("primaryshooterautotwo: parking");
