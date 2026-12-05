@@ -32,7 +32,7 @@ Key helpers: `driveMecanum(forward, strafe, turn)` (positive strafe = right, neg
 
 Pollen shooter speed is closed-loop (RPM via `DcMotorEx` velocity). The only pollen shooter API is
 RPM; the old power-based API is gone. The shared default is
-`RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM` (25.0), used by every OpMode.
+`RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM` (27.5), used by every OpMode.
 
 Servo angles assume a 300 degree full range (`*_FULL_RANGE_DEGREES`), which is still an
 uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotHardware.init`.

@@ -78,7 +78,7 @@ public class RobotHardware {
     // still allow an individual OpMode to override this with a different target RPM later if
     // ever needed; none currently do.
 
-    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 25.0;
+    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 27.5;
 
     // Pollen shooter speed setting (same unit as DEFAULT_POLLEN_SHOOTER_RPM /
     // setTargetPollenShooterRPM). Starts at DEFAULT_POLLEN_SHOOTER_RPM and can be adjusted during
@@ -91,8 +91,8 @@ public class RobotHardware {
     public double nectarShooterTicksPerRev;
     public double targetNectarShooterRPM = 0.0;
 
-    // Default target nectar shooter speed, same unit and starting value as DEFAULT_POLLEN_SHOOTER_RPM.
-    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 25.0;
+    // Default target nectar shooter speed, same unit as DEFAULT_POLLEN_SHOOTER_RPM.
+    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 2.0;
 
     // Nectar shooter speed setting (same unit as DEFAULT_NECTAR_SHOOTER_RPM). Starts at
     // DEFAULT_NECTAR_SHOOTER_RPM and can be adjusted during INIT. Only stored here: changing it
