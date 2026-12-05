@@ -538,7 +538,7 @@ public class RobotHardware {
     }
 
     // --- Pollen feeder positions (single source of truth for TeleOp and Autonomous) ---
-    // Values from the master TeleOp: RESTING at 0.5, L2 fully pressed = PRESSED at 0.3.
+    // Values from the master TeleOp: RESTING at 0.5, L2 fully pressed = PRESSED at 0.0.
     public static final double POLLEN_FEEDER_RESTING_POSITION = 0.5;
     public static final double POLLEN_FEEDER_PRESSED_POSITION = 0.0;
 
