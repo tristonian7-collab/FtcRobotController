@@ -13,6 +13,10 @@ public class FlowerThingTest extends LinearOpMode {
     public Servo Servo1 = null;
     public Servo Servo2 = null;
 
+    public double CRServo1Variable = 1;
+    public double Servo1Variable = 1;
+    public double Servo2Variable = 1;
+
     public void setCRServo1Power(double power) {
         if (CRServo1 != null) {
             CRServo1.setPower(power);
@@ -45,11 +49,11 @@ public class FlowerThingTest extends LinearOpMode {
 
         while (opModeIsActive()) {
             if (gamepad2.square || gamepad1.square) {
-                setCRServo1Power(1);
-                setServo2Postion(0.7);
+                setCRServo1Power(CRServo1Variable);
+                setServo2Postion(Servo2Variable);
             }
             if (gamepad2.triangle || gamepad1.triangle) {
-                setServo1Postion(0.5);
+                setServo1Postion(Servo1Variable);
             }
         }
     }
