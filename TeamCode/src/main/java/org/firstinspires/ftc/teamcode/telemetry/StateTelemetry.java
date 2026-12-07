@@ -22,15 +22,13 @@ public class StateTelemetry implements TelemetryView {
             telemetry.addLine("STATE: no robot hardware");
             return;
         }
-        // All three values are in the same unit as DEFAULT_POLLEN_SHOOTER_RPM (Actual is converted
-        // back with the same pollenShooterTicksPerRev used to command the motor).
-        telemetry.addData("PollenShooter(Config/Target/Actual)", "%.1f -> %.1f -> %.1f",
+        // Both Pollen and Nectar shooters are encoder-driven closed-loop PID in RPM.
+        telemetry.addData("PollenShooter(Config/Target/Actual)", "%.1f -> %.1f -> %.1f RPM",
                 robot.getPollenShooterRPMSetting(), robot.getTargetPollenShooterRPM(),
                 robot.getPollenShooterRPM());
-        // Nectar shooter is open loop: all three values are % power (Actual = power the hub reports).
-        telemetry.addData("NectarShooter(Config/Target/Actual)", "%.1f%% -> %.1f%% -> %.1f%%",
-                robot.getNectarShooterPowerPercentSetting(), robot.getTargetNectarShooterPowerPercent(),
-                robot.getNectarShooterPowerPercent());
+        telemetry.addData("NectarShooter(Config/Target/Actual)", "%.1f -> %.1f -> %.1f RPM",
+                robot.getNectarShooterRPMSetting(), robot.getTargetNectarShooterRPM(),
+                robot.getNectarShooterRPM());
         telemetry.addData("Nectar Gate", robot.isNectarGatePresent()
                 ? describeNectarGate(robot.getFeederServoPosition(), robot.getNectarGateDegrees()) : "NOT FOUND");
         telemetry.addData("Pollen Gate", robot.isPollenGatePresent()

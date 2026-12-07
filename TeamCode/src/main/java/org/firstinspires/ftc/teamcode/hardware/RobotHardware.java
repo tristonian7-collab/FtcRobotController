@@ -27,6 +27,10 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
  */
 public class RobotHardware {
 
+    // --- Default Shooter Speed Constants (RPM) ---
+    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 26.4;
+    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 28.0;
+
     // --- Time-based drive calibration (single source of truth, shared by every Autonomous) ---
     public static final double DRIVE_SPEED = 0.5;
     public static final double CM_PER_SECOND = 71.33; // 214cm / 3.0s
@@ -73,32 +77,17 @@ public class RobotHardware {
     public double pollenShooterTicksPerRev;
     public double targetPollenShooterRPM = 0.0;
 
-    // Default target flywheel (pollen shooter) speed in RPM, shared by every OpMode (TeleOp and
-    // Autonomous) so shooting speed stays consistent across modes. The getter/setter below
-    // still allow an individual OpMode to override this with a different target RPM later if
-    // ever needed; none currently do.
-
-    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 26.4;
-
-    // Pollen shooter speed setting (same unit as DEFAULT_POLLEN_SHOOTER_RPM /
-    // setTargetPollenShooterRPM). Starts at DEFAULT_POLLEN_SHOOTER_RPM and can be adjusted during
-    // INIT. Only stored here: changing it does NOT command the motor; an OpMode passes it to
-    // setTargetPollenShooterRPM() once running.
+    // Pollen shooter speed setting (starts at DEFAULT_POLLEN_SHOOTER_RPM and can be adjusted during INIT).
     private double pollenShooterRPMSetting = DEFAULT_POLLEN_SHOOTER_RPM;
 
     // --- Nectar Shooter (2nd flywheel) ---
-    // Open loop: driven by motor power only (RUN_WITHOUT_ENCODER), no velocity/RPM control.
-    // All nectar shooter values are in % power (0-100).
+    // Closed loop: encoder driven via DcMotorEx velocity control in RPM (RUN_USING_ENCODER).
     public DcMotor nectarShooter = null;
-    public double targetNectarShooterPowerPercent = 0.0;
+    public double nectarShooterTicksPerRev;
+    public double targetNectarShooterRPM = 0.0;
 
-    // Default nectar shooter power, in % (60.0 = 60% power).
-    public static final double DEFAULT_NECTAR_SHOOTER_POWER_PERCENT = 57.5;
-
-    // Nectar shooter power setting in % (0-100). Starts at DEFAULT_NECTAR_SHOOTER_POWER_PERCENT and
-    // can be adjusted during INIT. Only stored here: changing it does NOT command the motor; an
-    // OpMode passes it to setNectarShooterPowerPercent() once running.
-    private double nectarShooterPowerPercentSetting = DEFAULT_NECTAR_SHOOTER_POWER_PERCENT;
+    // Nectar shooter speed setting (starts at DEFAULT_NECTAR_SHOOTER_RPM and can be adjusted during INIT).
+    private double nectarShooterRPMSetting = DEFAULT_NECTAR_SHOOTER_RPM;
 
     public DcMotor feederMotor = null;
     public Servo   nectarFeederServo = null;
@@ -192,15 +181,19 @@ public class RobotHardware {
         backLeftDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         backRightDrive.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        // Motor modes
+        // Motor modes (Both Pollen and Nectar shooters are encoder driven closed-loop PID)
         pollenShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         pollenShooterTicksPerRev = pollenShooter.getMotorType().getTicksPerRev();
         if (pollenShooterTicksPerRev <= 0) {
             // Default fallback for 1:1 bare motor encoders (REV HD Hex 1:1 / GoBILDA 1:1 = 28 ticks/rev)
             pollenShooterTicksPerRev = 28.0;
         }
-        // Nectar shooter is open loop (power only, encoder not used).
-        nectarShooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+
+        nectarShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        nectarShooterTicksPerRev = nectarShooter.getMotorType().getTicksPerRev();
+        if (nectarShooterTicksPerRev <= 0) {
+            nectarShooterTicksPerRev = 28.0;
+        }
     }
 
     /**
@@ -608,6 +601,22 @@ public class RobotHardware {
         return targetPollenShooterRPM;
     }
 
+    /**
+     * Checks whether the pollen shooter flywheel has reached target speed within the specified tolerance.
+     *
+     * @param toleranceRPM Maximum allowed deviation from target RPM (default 3.0 RPM)
+     * @return true if motor RPM is within tolerance of target RPM
+     */
+    public boolean isPollenShooterReady(double toleranceRPM) {
+        if (targetPollenShooterRPM <= 0) return false;
+        return Math.abs(getPollenShooterRPM() - targetPollenShooterRPM) <= toleranceRPM;
+    }
+
+    /** Checks whether the pollen shooter flywheel is within default tolerance (3.0 RPM) of target speed. */
+    public boolean isPollenShooterReady() {
+        return isPollenShooterReady(3.0);
+    }
+
     /** Returns the pollen shooter speed setting (same unit as {@link #DEFAULT_POLLEN_SHOOTER_RPM}). */
     public double getPollenShooterRPMSetting() {
         return pollenShooterRPMSetting;
@@ -621,36 +630,71 @@ public class RobotHardware {
     public void startPollenShooter() { setTargetPollenShooterRPM(DEFAULT_POLLEN_SHOOTER_RPM); }
     public void stopPollenShooter()  { setTargetPollenShooterRPM(0.0); }
 
+    /** Returns total revolutions recorded by the nectar shooter encoder. */
+    public double getNectarShooterRevs() {
+        return nectarShooterTicksPerRev > 0
+                ? nectarShooter.getCurrentPosition() / nectarShooterTicksPerRev : 0;
+    }
+
+    /** Returns live speed of nectar shooter in RPM. */
+    public double getNectarShooterRPM() {
+        if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
+            return ((DcMotorEx) nectarShooter).getVelocity() / nectarShooterTicksPerRev * 60.0;
+        }
+        return 0;
+    }
+
     /**
-     * Sets the nectar shooter power open loop (no velocity control).
+     * Sets the target flywheel (nectar shooter) speed in RPM using closed-loop velocity control via DcMotorEx.
      *
-     * @param percent Desired motor power in % (clamped to 0-100)
+     * @param targetRPM Desired motor speed in Revolutions Per Minute
      */
-    public void setNectarShooterPowerPercent(double percent) {
-        this.targetNectarShooterPowerPercent = Math.max(0.0, Math.min(100.0, percent));
-        if (nectarShooter != null) {
-            nectarShooter.setPower(targetNectarShooterPowerPercent / 100.0);
+    public void setTargetNectarShooterRPM(double targetRPM) {
+        this.targetNectarShooterRPM = targetRPM;
+        if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
+            double ticksPerSec = (targetRPM / 60.0) * nectarShooterTicksPerRev;
+            ((DcMotorEx) nectarShooter).setVelocity(ticksPerSec);
         }
     }
 
-    /** Returns the last commanded nectar shooter power, in %. */
-    public double getTargetNectarShooterPowerPercent() {
-        return targetNectarShooterPowerPercent;
+    /** Returns the target flywheel (nectar shooter) speed in RPM. */
+    public double getTargetNectarShooterRPM() {
+        return targetNectarShooterRPM;
     }
 
-    /** Returns the nectar shooter power setting, in % (0-100). */
-    public double getNectarShooterPowerPercentSetting() {
-        return nectarShooterPowerPercentSetting;
+    /** Returns the nectar shooter speed setting in RPM. */
+    public double getNectarShooterRPMSetting() {
+        return nectarShooterRPMSetting;
     }
 
-    /** Adjusts the nectar shooter power setting by {@code delta} % (kept within 0-100). Does not command the motor. */
-    public void adjustNectarShooterPowerPercentSetting(double delta) {
-        nectarShooterPowerPercentSetting =
-                Math.max(0.0, Math.min(100.0, nectarShooterPowerPercentSetting + delta));
+    /** Adjusts the nectar shooter speed setting by {@code delta} (never below 0). Does not command motor. */
+    public void adjustNectarShooterRPMSetting(double delta) {
+        nectarShooterRPMSetting = Math.max(0.0, nectarShooterRPMSetting + delta);
     }
 
-    public void startNectarShooter() { setNectarShooterPowerPercent(DEFAULT_NECTAR_SHOOTER_POWER_PERCENT); }
-    public void stopNectarShooter()  { setNectarShooterPowerPercent(0.0); }
+    /**
+     * Checks whether the nectar shooter flywheel has reached target speed within tolerance.
+     *
+     * @param toleranceRPM Maximum allowed deviation in RPM (default 3.0 RPM)
+     * @return true if motor RPM is within tolerance of target RPM
+     */
+    public boolean isNectarShooterReady(double toleranceRPM) {
+        if (targetNectarShooterRPM <= 0) return false;
+        return Math.abs(getNectarShooterRPM() - targetNectarShooterRPM) <= toleranceRPM;
+    }
+
+    /** Checks whether the nectar shooter flywheel is within default tolerance (3.0 RPM) of target speed. */
+    public boolean isNectarShooterReady() {
+        return isNectarShooterReady(3.0);
+    }
+
+    /** Checks whether BOTH pollen shooter AND nectar shooter flywheels are at target speed within tolerance. */
+    public boolean areShootersReady() {
+        return isPollenShooterReady() && isNectarShooterReady();
+    }
+
+    public void startNectarShooter() { setTargetNectarShooterRPM(DEFAULT_NECTAR_SHOOTER_RPM); }
+    public void stopNectarShooter()  { setTargetNectarShooterRPM(0.0); }
 
     // --- Status Light (goBilda SKU: 3118-0808-0002 on Servo Port 1, "statusLight") ---
     // Full Range Servo config PWM pulse width positions:
