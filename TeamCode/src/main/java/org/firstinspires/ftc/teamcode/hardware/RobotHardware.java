@@ -29,7 +29,7 @@ public class RobotHardware {
 
     // --- Default Shooter Speed Constants (RPM) ---
     public static final double DEFAULT_POLLEN_SHOOTER_RPM = 28.4;
-    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 30.0;
+    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 26.0;
 
     // --- Time-based drive calibration (single source of truth, shared by every Autonomous) ---
     public static final double DRIVE_SPEED = 0.5;
@@ -161,7 +161,7 @@ public class RobotHardware {
         frontRightDrive.setDirection(DcMotor.Direction.FORWARD);
         backRightDrive.setDirection(DcMotor.Direction.FORWARD);
         pollenShooter.setDirection(DcMotor.Direction.FORWARD);
-        nectarShooter.setDirection(DcMotor.Direction.FORWARD);
+        nectarShooter.setDirection(DcMotor.Direction.REVERSE);
         if (nectarFeederServo != null) {
             nectarFeederServo.setDirection(Servo.Direction.FORWARD);
         }
