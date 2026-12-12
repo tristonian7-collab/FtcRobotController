@@ -654,7 +654,9 @@ public class RobotHardware {
     public void setTargetNectarShooterRPM(double targetRPM) {
         this.targetNectarShooterRPM = targetRPM;
         if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
-            double ticksPerSec = (targetRPM / 60.0) * nectarShooterTicksPerRev;
+            // Calibrate target RPM to compensate for low-speed PID minimum floor overspeeding (e.g. set 35 -> scales to ~27.2 to spin physically at 35)
+            double calibratedRPM = targetRPM > 0 ? targetRPM * (35.0 / 45.0) : 0.0;
+            double ticksPerSec = (calibratedRPM / 60.0) * nectarShooterTicksPerRev;
             ((DcMotorEx) nectarShooter).setVelocity(ticksPerSec);
         }
     }
