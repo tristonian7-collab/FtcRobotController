@@ -23,7 +23,7 @@ import java.util.Locale;
  *   <li>L2 (analog): pollen feeder, RESTING at rest to PRESSED at full press.</li>
  *   <li>Circle (press): toggle ramp STOWED / DEPLOYED.</li>
  *   <li>D-pad Up / Down (INIT only): nectar shooter speed setting +/- 0.5 (same unit as
- *       {@link RobotHardware#DEFAULT_NECTAR_SHOOTER_POWER_PERCENT}, in % power); used as the nectar shooter power
+ *       {@link RobotHardware#DEFAULT_NECTAR_SHOOTER_RPM}, in RPM); used as the nectar shooter target RPM
  *       once running.</li>
  * </ul>
  * Servo positions live in {@link RobotHardware}; other tuning values are declared as locals
@@ -79,14 +79,14 @@ public class MecanumStraferChassis extends LinearOpMode {
             boolean dpadUp = gamepad1.dpad_up;
             boolean dpadDown = gamepad1.dpad_down;
             if (dpadUp && !lastDpadUp) {
-                robot.adjustNectarShooterPowerPercentSetting(nectarShooterSettingStep);
-                log.add(String.format(Locale.US, "Nectar shooter setting %.1f%%",
-                        robot.getNectarShooterPowerPercentSetting()));
+                robot.adjustNectarShooterRPMSetting(nectarShooterSettingStep);
+                log.add(String.format(Locale.US, "Nectar shooter setting %.1f RPM",
+                        robot.getNectarShooterRPMSetting()));
             }
             if (dpadDown && !lastDpadDown) {
-                robot.adjustNectarShooterPowerPercentSetting(-nectarShooterSettingStep);
-                log.add(String.format(Locale.US, "Nectar shooter setting %.1f%%",
-                        robot.getNectarShooterPowerPercentSetting()));
+                robot.adjustNectarShooterRPMSetting(-nectarShooterSettingStep);
+                log.add(String.format(Locale.US, "Nectar shooter setting %.1f RPM",
+                        robot.getNectarShooterRPMSetting()));
             }
             lastDpadUp = dpadUp;
             lastDpadDown = dpadDown;
@@ -178,7 +178,7 @@ public class MecanumStraferChassis extends LinearOpMode {
             }
 
             robot.setTargetPollenShooterRPM(robot.getPollenShooterRPMSetting());
-            robot.setNectarShooterPowerPercent(robot.getNectarShooterPowerPercentSetting());
+            robot.setTargetNectarShooterRPM(robot.getNectarShooterRPMSetting());
 
             // 6. Status light tracks the firing position (touching the hive wall).
             double lightPwm;
