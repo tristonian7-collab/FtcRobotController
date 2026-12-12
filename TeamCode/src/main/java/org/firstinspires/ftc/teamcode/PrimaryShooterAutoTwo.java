@@ -18,8 +18,8 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * <p>
  * Path (physical directions):
  * 1. Ramp UP and both gates closed during INIT. On PLAY, spin up the pollen shooter and shoot (C1).
- * 2. Lower the ramp while moving forward half a tile, then left 3 tiles (to column A), back
- *    half a tile + 15cm (A1 corner).
+ * 2. Lower the ramp while moving forward half a tile + 15cm, then left 3 tiles (to column A),
+ *    back half a tile + 30cm (A1 corner).
  * 3. Park on A5: raise the ramp while moving forward 4 tiles (A1 -> A5).
  * <p>
  * DIRECTION NOTE: RobotHardware's "forward" is the robot's physical BACK (and so its left/right
@@ -48,6 +48,10 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
     // How long to run the intake + pollen shooter with the pollen gate open.
     public static final double SHOOT_DURATION_SECONDS = 5.0;
 
+    // Extra power added to RobotHardware.DRIVE_SPEED for forward/backward legs only
+    // (0.5 + 0.5 = 1.0 = full power). Strafes and turns are unchanged.
+    public static final double FORWARD_BACKWARD_EXTRA_POWER = 0.5;
+
     // NOTE: Movement distances are intentionally NOT defined here - see FILE RULE above.
     // ----------------------------
 
@@ -73,8 +77,8 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
         robot.closeNectarGate();
         log.add("Pollen gate closed");
         robot.releasePollenFeeder();
-        log.add("Ramp up");
-        robot.stowRamp();
+        log.add("Ramp start (stowed + 15deg back)");
+        robot.autoStartRamp();
 
         vision.init(hardwareMap, /* enableLiveView = */ true);
         if (!vision.isCameraAvailable()) {
@@ -105,9 +109,9 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
             // setPosition() is non-blocking, so the ramp swings down during the drive below.
             log.add("Ramp down (while moving)");
             robot.deployRamp();
-            double forwardCm = 30.0; // half a TILE, C1 -> C1.5
+            double forwardCm = 45.0; // half a TILE + 15cm, C1 -> C1.5
             log.add("Real-forward %.0fcm", forwardCm);
-            robot.moveBackward(forwardCm);
+            robot.moveBackward(forwardCm, FORWARD_BACKWARD_EXTRA_POWER);
             robot.stopDrive();
             pause(250);
 
@@ -117,9 +121,9 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
             robot.stopDrive();
             pause(250);
 
-            double backCm = 45.0; // half a TILE + 15cm extra -> A1 corner
+            double backCm = 60.0; // half a TILE + 30cm extra -> A1 corner
             log.add("Real-back %.0fcm (to A1)", backCm);
-            robot.moveForward(backCm);
+            robot.moveForward(backCm, FORWARD_BACKWARD_EXTRA_POWER);
             robot.stopDrive();
             long firstCornerWaitMs = 1000; // wait at the A1 corner (was 250ms)
             log.add("Waiting %.1fs at A1 corner", firstCornerWaitMs / 1000.0);
@@ -131,7 +135,7 @@ public class PrimaryShooterAutoTwo extends LinearOpMode {
             robot.stowRamp();
             double parkForwardCm = 244.0; // 4 TILES, A1 -> A5
             log.add("Park: real-forward %.0fcm (to A5)", parkForwardCm);
-            robot.moveBackward(parkForwardCm);
+            robot.moveBackward(parkForwardCm, FORWARD_BACKWARD_EXTRA_POWER);
             robot.stopDrive();
 
             // Flywheel and intake run for the WHOLE run; stop both only at the very end.

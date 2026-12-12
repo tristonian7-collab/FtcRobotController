@@ -18,8 +18,8 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * <p>
  * Path (physical directions):
  * 1. Ramp UP during INIT. On PLAY, spin up the pollen shooter, then shoot (C1).
- * 2. Forward half a tile, then left 3 tiles (to the column A wall) while lowering the ramp,
- *    then back half a tile + 15cm into the A1 corner.
+ * 2. Forward half a tile + 15cm, then left 3 tiles (to the column A wall) while lowering the
+ *    ramp, then back half a tile + 30cm into the A1 corner.
  * 3. Hold in place for PICKUP_HOLD_MS.
  * 4. Go straight from the corner to the starting position (right 3 tiles, same row - no
  *    forward/backward move), raising the ramp while moving.
@@ -61,6 +61,13 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // How long to watch for an AprilTag at C6 before skipping the 2nd shot and parking.
     public static final double C6_APRILTAG_WAIT_SECONDS = 0.5;
 
+    // Extra power added to RobotHardware.DRIVE_SPEED for forward/backward legs only
+    // (0.5 + 0.5 = 1.0 = full power). Strafes are unchanged.
+    public static final double FORWARD_BACKWARD_EXTRA_POWER = 0.5;
+
+    // Extra power added to RobotHardware.TURN_SPEED for the 180-degree spin (0.33 + 0.5 = 0.83).
+    public static final double TURN_EXTRA_POWER = 0.5;
+
     // NOTE: Movement distances are intentionally NOT defined here - see FILE RULE above.
     // ----------------------------
 
@@ -87,8 +94,8 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         robot.closeNectarGate();
         log.add("Pollen gate closed");
         robot.releasePollenFeeder();
-        log.add("Ramp up");
-        robot.stowRamp();
+        log.add("Ramp start (stowed + 15deg back)");
+        robot.autoStartRamp();
 
         vision.init(hardwareMap, /* enableLiveView = */ true);
         if (!vision.isCameraAvailable()) {
@@ -117,9 +124,9 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             firePollenShooter();
 
             // --- To column A and pick up ---
-            double toPickupForwardCm = 30.0; // half a TILE
+            double toPickupForwardCm = 45.0; // half a TILE + 15cm
             log.add("Real-forward %.0fcm", toPickupForwardCm);
-            robot.moveBackward(toPickupForwardCm);
+            robot.moveBackward(toPickupForwardCm, FORWARD_BACKWARD_EXTRA_POWER);
             robot.stopDrive();
             pause(250);
 
@@ -132,9 +139,9 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             robot.stopDrive();
             pause(250);
 
-            double toA1BackCm = 45.0; // half a TILE + 15cm extra, into the A1 corner
+            double toA1BackCm = 60.0; // half a TILE + 30cm extra, into the A1 corner
             log.add("Real-back %.0fcm (to A1 corner)", toA1BackCm);
-            robot.moveForward(toA1BackCm);
+            robot.moveForward(toA1BackCm, FORWARD_BACKWARD_EXTRA_POWER);
             robot.stopDrive();
             pause(250);
 
@@ -156,19 +163,19 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             // Stop half a TILE short of C6 so the robot has room to turn without hitting the wall.
             double toC6ForwardCm = 275.0; // 4.5 TILES, row 1 -> half a tile short of C6
             log.add("Real-forward %.0fcm (short of C6)", toC6ForwardCm);
-            robot.moveBackward(toC6ForwardCm);
+            robot.moveBackward(toC6ForwardCm, FORWARD_BACKWARD_EXTRA_POWER);
             robot.stopDrive();
             pause(250);
 
             // --- Turn around, back into C6, and shoot ---
             double rotateDeg = 220.0; // commanded turn (was 200) to land a true 180deg
             log.add("Rotate %.0fdeg (for 180deg)", rotateDeg);
-            robot.turnLeft(rotateDeg);
+            robot.turnLeft(rotateDeg, TURN_EXTRA_POWER);
 
             // Now facing the audience, so physical BACK is toward the far wall / C6.
             double intoC6BackCm = 30.0; // half a TILE -> C6
             log.add("Real-back %.0fcm (to C6)", intoC6BackCm);
-            robot.moveForward(intoC6BackCm);
+            robot.moveForward(intoC6BackCm, FORWARD_BACKWARD_EXTRA_POWER);
             robot.stopDrive();
             pause(250);
 
@@ -201,7 +208,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             ui.setHeader("primaryshooterautoone: parking");
             double parkForwardCm = 61.0; // 1 TILE, C6 -> C5
             log.add("Park: real-forward %.0fcm (to C5)", parkForwardCm);
-            robot.moveBackward(parkForwardCm);
+            robot.moveBackward(parkForwardCm, FORWARD_BACKWARD_EXTRA_POWER);
             robot.stopDrive();
             pause(250);
 
