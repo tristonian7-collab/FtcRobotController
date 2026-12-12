@@ -239,7 +239,8 @@ public class RobotVision {
                 pitch = single.ftcPose != null ? single.ftcPose.pitch : 0;
             }
             // A stray single tag has no known height, so no ground distance.
-            return new SeenCode(name, single.id, single.id, 1, 1, Alliance.NONE, false, false,
+            // Alliance comes from the ID range, so a lone red/blue tag is still attributed.
+            return new SeenCode(name, single.id, single.id, 1, 1, allianceForId(single.id), false, false,
                     hasPose, -1, los, bearing, yaw, pitch);
         }
         return null;
@@ -262,6 +263,15 @@ public class RobotVision {
             case "BLUE SCORING":  return BLUE_SCORING_FIRST_ID;
             default:              return -1;
         }
+    }
+
+    /** Alliance from a BioBuzz tag ID: 30-37 = RED, 38-45 = BLUE, anything else = NONE. */
+    public static Alliance allianceForId(int id) {
+        if (id >= RED_SCORING_FIRST_ID && id < BLUE_AUDIENCE_FIRST_ID) return Alliance.RED;
+        if (id >= BLUE_AUDIENCE_FIRST_ID && id < BLUE_SCORING_FIRST_ID + TAGS_PER_CLUSTER) {
+            return Alliance.BLUE;
+        }
+        return Alliance.NONE;
     }
 
     private static Alliance allianceForClusterName(String name) {
@@ -291,6 +301,21 @@ public class RobotVision {
     /** True if any group or tag at all is in view. */
     public boolean isCodeSeen() {
         return !seenCodes.isEmpty();
+    }
+
+    /** True if any group or single tag belonging to {@code alliance} is in view. */
+    public boolean isAllianceSeen(Alliance alliance) {
+        return getClosest(alliance) != null;
+    }
+
+    /** Closest visible group or tag belonging to {@code alliance}; null if none. */
+    public SeenCode getClosest(Alliance alliance) {
+        for (SeenCode code : seenCodes) {
+            if (code.alliance == alliance) {
+                return code; // list is sorted nearest first
+            }
+        }
+        return null;
     }
 
     public boolean isHiveSeen() {

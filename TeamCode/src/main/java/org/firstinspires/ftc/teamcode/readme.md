@@ -45,7 +45,8 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
 |---|---|---|---|
 | MecanumStraferChassis | `MecanumStraferChassis` | TeleOp | Main driving OpMode (controls below). |
 | primaryshooterauto | `PrimaryShooterAuto` | Auto | Feeder/gate shooting sequence; wheels currently disabled for testing. |
-| secondaryparking | `SecondaryParking` | Auto | Spins up the pollen shooter and watches for an AprilTag for up to 15 s. If one is seen it fires (about 3 s), then always parks: 60 cm backward, then 180 cm left, then a final 30 cm to the real-right. The intake runs for the whole run. |
+| secondaryred | `SecondaryParking` | Auto | (Formerly `secondaryparking`.) Spins up the pollen shooter and watches for a RED alliance AprilTag (IDs 30-37; blue tags are ignored) for up to 10 s. If one is seen it fires (about 3 s), then always parks: 60 cm backward, then 180 cm left, then a final 30 cm to the real-right. The intake runs for the whole run. |
+| secondaryblue | `SecondaryBlue` | Auto | Same as `secondaryred`, but only reacts to BLUE alliance AprilTags (IDs 38-45; red tags are ignored). Same path. |
 | AprilTag Auto Firing | `AprilTagAutonomous` | Auto | Tracks an AprilTag and fires. |
 | AprilTag Light Detector | `AprilTagLightDetector` | TeleOp | Vision diagnostic. |
 | AprilTag Distance Test | `DistanceTest` | TeleOp | Reads tag range for calibration. |
@@ -57,17 +58,22 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
 ### TeleOp controls (gamepad 1, `MecanumStraferChassis`)
 
 * Left stick: drive and strafe. Right stick X: turn.
-* Right trigger: intake motor power.
-* Triangle (hold): feeder gate up (120 degrees); release to return to the bottom.
-* Left trigger: manual override that sets the feeder gate position directly. It takes priority over Triangle.
-* Square (hold): pollen feeder servo moves from its 120 degree rest to 20 degrees.
+* R1 (hold): intake on.
+* R2 (analog): nectar gate, closed at rest to open at full press.
+* L2 (analog): pollen feeder, resting at rest to pressed at full press.
+* Circle (press): toggle the ramp stowed / deployed.
+* Home / PS button (press, INIT or RUN): switch alliance RED <-> BLUE (starts RED). Shown in the
+  header line.
+* Square (press): auto-turn so the shooter points at the current alliance's AprilTags (red 30-37,
+  blue 38-45). The left stick still drives while aligning. It stops when aligned (within 2 degrees),
+  if the tag is out of view for 0.5 s, after 3 s, if the right stick is moved, or if Square is
+  pressed again.
 * The pollen shooter runs continuously at the pollen shooter setting (starts at
   `DEFAULT_POLLEN_SHOOTER_RPM`). STATE telemetry shows `PollenShooter(Config/Target/Actual)`, all in
   the same unit as `DEFAULT_POLLEN_SHOOTER_RPM`.
-* The nectar shooter is open loop (motor power only, no encoder/velocity control) and runs
-  continuously at its own setting in % power (starts at `DEFAULT_NECTAR_SHOOTER_POWER_PERCENT`,
-  60%). During INIT, D-pad Up/Down change that setting by 0.5%. STATE telemetry shows
-  `NectarShooter(Config/Target/Actual)` in % power.
+* The nectar shooter is closed loop (encoder velocity control) and runs continuously at its own
+  RPM setting (starts at `DEFAULT_NECTAR_SHOOTER_RPM`). During INIT, D-pad Up/Down change that
+  setting by 0.5 RPM.
 * Status light: white = no tag, red = tag seen but out of range, green = tag in range (130-150 cm).
   The light cycles through colors during INIT to confirm wiring.
 

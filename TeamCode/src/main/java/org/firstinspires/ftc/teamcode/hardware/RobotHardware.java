@@ -310,6 +310,19 @@ public class RobotHardware {
         driveStraight(distanceCm, -DRIVE_SPEED);
     }
 
+    /**
+     * Drives forward {@code distanceCm} at DRIVE_SPEED + {@code extraPower} (clipped to 1.0).
+     * Travel time assumes speed scales linearly with power (see {@link #driveStraightBoosted}).
+     */
+    public void moveForward(double distanceCm, double extraPower) {
+        driveStraightBoosted(distanceCm, 1.0, extraPower);
+    }
+
+    /** Backward counterpart of {@link #moveForward(double, double)}. */
+    public void moveBackward(double distanceCm, double extraPower) {
+        driveStraightBoosted(distanceCm, -1.0, extraPower);
+    }
+
     /** Strafes right {@code distanceCm} (positive strafe = right, per driveMecanum). Blocks. */
     public void moveRight(double distanceCm) {
         strafe(distanceCm, DRIVE_SPEED);
@@ -327,6 +340,22 @@ public class RobotHardware {
         backLeftDrive.setPower(-TURN_SPEED);
         backRightDrive.setPower(TURN_SPEED);
         pause((long) ((degrees / 90.0) * TURN_SECONDS * 1000));
+        stopDrive();
+        pause(200);
+    }
+
+    /**
+     * Faster left turn: power = TURN_SPEED + {@code extraPower} (clipped to 1.0). Turn time is
+     * scaled by TURN_SPEED / power, assuming turn rate scales linearly with power (TURN_SECONDS
+     * was only calibrated at TURN_SPEED, so re-tune {@code degrees} on the field).
+     */
+    public void turnLeft(double degrees, double extraPower) {
+        double power = Range.clip(TURN_SPEED + extraPower, 0.0, 1.0);
+        frontLeftDrive.setPower(-power);
+        frontRightDrive.setPower(power);
+        backLeftDrive.setPower(-power);
+        backRightDrive.setPower(power);
+        pause((long) ((degrees / 90.0) * TURN_SECONDS * (TURN_SPEED / power) * 1000));
         stopDrive();
         pause(200);
     }
@@ -359,6 +388,34 @@ public class RobotHardware {
         stopMoving(power);
     }
 
+    /**
+     * Faster straight leg: power = DRIVE_SPEED + extraPower. The time calibration is scaled by
+     * power / DRIVE_SPEED (CM_PER_SECOND was measured at DRIVE_SPEED only, so re-tune distances
+     * on the field). Short legs that can't fit the full ramps get proportionally shorter ramps,
+     * so a 30cm leg isn't stretched to a full second at high power.
+     */
+    private void driveStraightBoosted(double distanceCm, double direction, double extraPower) {
+        double power = Range.clip(DRIVE_SPEED + extraPower, 0.0, 1.0);
+        double cmPerSecond = CM_PER_SECOND * (power / DRIVE_SPEED);
+        long totalMs = (long) (distanceCm / cmPerSecond * 1000);
+
+        long rampUpMs = RAMP_UP_TIME_MS;
+        long rampDownMs = RAMP_DOWN_TIME_MS;
+        long rampTotalMs = rampUpMs + rampDownMs;
+        if (totalMs < rampTotalMs) {
+            rampUpMs = totalMs * RAMP_UP_TIME_MS / rampTotalMs;
+            rampDownMs = totalMs - rampUpMs;
+        }
+
+        double signedPower = direction * power;
+        startMoving(signedPower, rampUpMs);
+        long steady = totalMs - rampUpMs - rampDownMs;
+        if (steady > 0) {
+            pause(steady);
+        }
+        stopMoving(signedPower, rampDownMs);
+    }
+
     private void strafe(double distanceCm, double strafePower) {
         startStrafing(strafePower);
         long steady = steadyStateMs(distanceCm);
@@ -369,9 +426,13 @@ public class RobotHardware {
     }
 
     private void startMoving(double targetPower) {
+        startMoving(targetPower, RAMP_UP_TIME_MS);
+    }
+
+    private void startMoving(double targetPower, long rampUpMs) {
         ElapsedTime rampTimer = new ElapsedTime();
-        while (isActive() && rampTimer.milliseconds() < RAMP_UP_TIME_MS) {
-            double ratio = rampTimer.milliseconds() / RAMP_UP_TIME_MS;
+        while (isActive() && rampTimer.milliseconds() < rampUpMs) {
+            double ratio = rampTimer.milliseconds() / rampUpMs;
             setPowerWithSteer(targetPower * ratio, START_COMPENSATION * ratio);
             if (loopHook != null) loopHook.run();
         }
@@ -379,9 +440,13 @@ public class RobotHardware {
     }
 
     private void stopMoving(double startingPower) {
+        stopMoving(startingPower, RAMP_DOWN_TIME_MS);
+    }
+
+    private void stopMoving(double startingPower, long rampDownMs) {
         ElapsedTime rampTimer = new ElapsedTime();
-        while (isActive() && rampTimer.milliseconds() < RAMP_DOWN_TIME_MS) {
-            double ratio = 1.0 - (rampTimer.milliseconds() / RAMP_DOWN_TIME_MS);
+        while (isActive() && rampTimer.milliseconds() < rampDownMs) {
+            double ratio = 1.0 - (rampTimer.milliseconds() / rampDownMs);
             setPowerWithSteer(startingPower * ratio, STOP_COMPENSATION * ratio);
             if (loopHook != null) loopHook.run();
         }
@@ -578,10 +643,18 @@ public class RobotHardware {
     public static final double RAMP_STOWED_POSITION = 0.1;
     public static final double RAMP_DEPLOYED_POSITION = 0.65;
     public static final double RAMP_INIT_POSITION = 0.07;
+    /**
+     * Autonomous starting ramp position: 15 degrees further back than STOWED (away from
+     * DEPLOYED). 0.1 - 15/300 = 0.05. Only used during auto INIT; "ramp up" mid-run is STOWED.
+     */
+    public static final double RAMP_AUTO_START_BACK_DEGREES = 15.0;
+    public static final double RAMP_AUTO_START_POSITION =
+            RAMP_STOWED_POSITION - rampServoDegreesToPosition(RAMP_AUTO_START_BACK_DEGREES);
 
     public void stowRamp()   { setRampServoPosition(RAMP_STOWED_POSITION); }
     public void deployRamp() { setRampServoPosition(RAMP_DEPLOYED_POSITION); }
     public void initRamp() { setRampServoPosition(RAMP_INIT_POSITION); }
+    public void autoStartRamp() { setRampServoPosition(RAMP_AUTO_START_POSITION); }
 
 
     /**
