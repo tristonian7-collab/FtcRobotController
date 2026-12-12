@@ -635,13 +635,13 @@ public class RobotHardware {
     /** Returns total revolutions recorded by the nectar shooter encoder. */
     public double getNectarShooterRevs() {
         return nectarShooterTicksPerRev > 0
-                ? Math.abs(nectarShooter.getCurrentPosition() / nectarShooterTicksPerRev) : 0;
+                ? nectarShooter.getCurrentPosition() / nectarShooterTicksPerRev : 0;
     }
 
     /** Returns live speed of nectar shooter in RPM. */
     public double getNectarShooterRPM() {
         if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
-            return Math.abs(((DcMotorEx) nectarShooter).getVelocity() / nectarShooterTicksPerRev * 60.0);
+            return ((DcMotorEx) nectarShooter).getVelocity() / nectarShooterTicksPerRev * 60.0;
         }
         return 0;
     }
@@ -654,9 +654,7 @@ public class RobotHardware {
     public void setTargetNectarShooterRPM(double targetRPM) {
         this.targetNectarShooterRPM = targetRPM;
         if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
-            // Calibrate target RPM to compensate for low-speed PID minimum floor overspeeding (e.g. set 35 -> scales to ~27.2 to spin physically at 35)
-            double calibratedRPM = targetRPM > 0 ? targetRPM * (35.0 / 45.0) : 0.0;
-            double ticksPerSec = (calibratedRPM / 60.0) * nectarShooterTicksPerRev;
+            double ticksPerSec = (targetRPM / 60.0) * nectarShooterTicksPerRev;
             ((DcMotorEx) nectarShooter).setVelocity(ticksPerSec);
         }
     }
