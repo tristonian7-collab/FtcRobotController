@@ -190,10 +190,9 @@ public class RobotHardware {
         }
 
         nectarShooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        nectarShooterTicksPerRev = nectarShooter.getMotorType().getTicksPerRev();
-        if (nectarShooterTicksPerRev <= 0) {
-            nectarShooterTicksPerRev = 28.0;
-        }
+        // Since nectar shooter is the exact same motor model with the exact same gearing as pollen shooter,
+        // share pollenShooterTicksPerRev to prevent any Control Hub configuration type mismatches.
+        nectarShooterTicksPerRev = pollenShooterTicksPerRev;
     }
 
     /**
