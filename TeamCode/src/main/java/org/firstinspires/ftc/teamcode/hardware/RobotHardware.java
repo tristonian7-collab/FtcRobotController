@@ -28,7 +28,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 public class RobotHardware {
 
     // --- Default Shooter Speed Constants (RPM) ---
-    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 31.6;
+    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 28.4;
     public static final double DEFAULT_NECTAR_SHOOTER_RPM = 35.0;
 
     // --- Time-based drive calibration (single source of truth, shared by every Autonomous) ---
@@ -578,9 +578,11 @@ public class RobotHardware {
     // --- Ramp positions (single source of truth; values from the master TeleOp) ---
     public static final double RAMP_STOWED_POSITION = 0.1;
     public static final double RAMP_DEPLOYED_POSITION = 0.65;
+    public static final double RAMP_INIT_POSITION = 0.07;
 
     public void stowRamp()   { setRampServoPosition(RAMP_STOWED_POSITION); }
     public void deployRamp() { setRampServoPosition(RAMP_DEPLOYED_POSITION); }
+    public void initRamp() { setRampServoPosition(RAMP_INIT_POSITION); }
 
 
     /**

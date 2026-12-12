@@ -50,7 +50,8 @@ public class MecanumStraferChassis extends LinearOpMode {
 
         robot.closeNectarGate();
         robot.releasePollenFeeder();
-        robot.stowRamp();
+        robot.initRamp();
+
         if (!vision.isCameraAvailable()) {
             log.add("Vision init failed");
         }
