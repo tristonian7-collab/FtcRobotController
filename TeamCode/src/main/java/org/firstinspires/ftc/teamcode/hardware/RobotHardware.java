@@ -29,7 +29,7 @@ public class RobotHardware {
 
     // --- Default Shooter Speed Constants (RPM) ---
     public static final double DEFAULT_POLLEN_SHOOTER_RPM = 28.4;
-    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 26.0;
+    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 35.0;
 
     // --- Time-based drive calibration (single source of truth, shared by every Autonomous) ---
     public static final double DRIVE_SPEED = 0.5;
