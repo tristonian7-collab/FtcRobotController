@@ -635,13 +635,13 @@ public class RobotHardware {
     /** Returns total revolutions recorded by the nectar shooter encoder. */
     public double getNectarShooterRevs() {
         return nectarShooterTicksPerRev > 0
-                ? nectarShooter.getCurrentPosition() / nectarShooterTicksPerRev : 0;
+                ? -nectarShooter.getCurrentPosition() / nectarShooterTicksPerRev : 0;
     }
 
     /** Returns live speed of nectar shooter in RPM. */
     public double getNectarShooterRPM() {
         if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
-            return ((DcMotorEx) nectarShooter).getVelocity() / nectarShooterTicksPerRev * 60.0;
+            return -((DcMotorEx) nectarShooter).getVelocity() / nectarShooterTicksPerRev * 60.0;
         }
         return 0;
     }
@@ -654,7 +654,7 @@ public class RobotHardware {
     public void setTargetNectarShooterRPM(double targetRPM) {
         this.targetNectarShooterRPM = targetRPM;
         if (nectarShooter instanceof DcMotorEx && nectarShooterTicksPerRev > 0) {
-            double ticksPerSec = (targetRPM / 60.0) * nectarShooterTicksPerRev;
+            double ticksPerSec = (-targetRPM / 60.0) * nectarShooterTicksPerRev;
             ((DcMotorEx) nectarShooter).setVelocity(ticksPerSec);
         }
     }
