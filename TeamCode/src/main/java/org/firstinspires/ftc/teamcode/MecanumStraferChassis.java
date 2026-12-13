@@ -22,6 +22,7 @@ import java.util.Locale;
  *   <li>R2 (analog): nectar gate, CLOSED at rest to OPEN at full press.</li>
  *   <li>L2 (analog): pollen feeder, RESTING at rest to PRESSED at full press.</li>
  *   <li>Circle (press): toggle ramp STOWED / DEPLOYED.</li>
+ *   <li>X / Cross (press): toggle flower servo 0 &lt;-&gt; 110 degrees.</li>
  *   <li>Home / PS / guide (press, INIT only): switch alliance RED &lt;-&gt; BLUE. Starts RED.
  *       Locked once PLAY is pressed.</li>
  *   <li>Square (hold): position. While held and a full 4-tag group of our alliance is in view,
@@ -116,6 +117,8 @@ public class MecanumStraferChassis extends LinearOpMode {
         boolean lastPollenPressing = false;
         boolean lastCircle = false;
         boolean rampDeployed = false;
+        boolean lastCross = false;
+        boolean flowerOpen = false;
 
         // --- Square (hold): drive to the closest logged shooting spot (see ShotSpots) ---
         // Three proportional loops on the full alliance tag group, matching the VISION view:
@@ -123,13 +126,18 @@ public class MecanumStraferChassis extends LinearOpMode {
         // Each axis stops inside the same tolerances RobotVision uses for GREEN.
         // TODO(user): verify each sign on the field; flip any axis that moves AWAY from its target.
         double alignDriveSign = -1.0;   // too far (los > target) -> physical forward = driveMecanum backward
-        double alignTurnSign = -1.0;    // positive driveMecanum turn = clockwise; target left needs CCW
+        // Camera is mounted UPSIDE DOWN, so the image is rotated 180 deg and +brg means the hive is
+        // to the robot's RIGHT (not left). Positive driveMecanum turn = clockwise = turn right.
+        double alignTurnSign = 1.0;     // field: -1.0 turned the wrong way at B6
         double alignStrafeSign = 1.0;   // untested guess
         double alignDriveKp = 0.012;    // power per cm of los error
         double alignTurnKp = 0.015;     // power per degree of bearing error
         double alignStrafeKp = 0.012;   // power per degree of yaw error
         double alignMinPower = 0.08;    // enough to overcome mecanum roller friction
         double alignMaxPower = 0.35;
+        // Drive to this fraction of the GREEN tolerances, so the robot settles inside the green
+        // zone instead of stopping right on its edge (where noise flips the light off).
+        double alignToleranceScale = 0.6;
         boolean lastPositioning = false;
         ShotSpots.Spot alignSpot = null; // picked once per Square hold
 
@@ -182,11 +190,11 @@ public class MecanumStraferChassis extends LinearOpMode {
                 double brgError = target.bearingDeg - alignSpot.brgDeg;
                 double yawError = target.yawDeg - alignSpot.yawDeg;
                 forward = alignDriveSign * pControl(losError, alignDriveKp,
-                        alignMinPower, alignMaxPower, ShotSpots.LOS_TOLERANCE_CM);
+                        alignMinPower, alignMaxPower, ShotSpots.LOS_TOLERANCE_CM * alignToleranceScale);
                 turn = alignTurnSign * pControl(brgError, alignTurnKp,
-                        alignMinPower, alignMaxPower, ShotSpots.BRG_TOLERANCE_DEG);
+                        alignMinPower, alignMaxPower, ShotSpots.BRG_TOLERANCE_DEG * alignToleranceScale);
                 strafe = alignStrafeSign * pControl(yawError, alignStrafeKp,
-                        alignMinPower, alignMaxPower, ShotSpots.YAW_TOLERANCE_DEG);
+                        alignMinPower, alignMaxPower, ShotSpots.YAW_TOLERANCE_DEG * alignToleranceScale);
             }
             if (positioning != lastPositioning) {
                 log.add(positioning ? "Positioning ON"
@@ -254,6 +262,19 @@ public class MecanumStraferChassis extends LinearOpMode {
                 robot.deployRamp();
             } else {
                 robot.stowRamp();
+            }
+
+            // 6. Flower servo: X (cross) toggles 0 <-> 110 degrees
+            boolean cross = gamepad1.cross;
+            if (cross && !lastCross) {
+                flowerOpen = !flowerOpen;
+                log.add(flowerOpen ? "Flower servo 110 deg" : "Flower servo 0 deg");
+            }
+            lastCross = cross;
+            if (flowerOpen) {
+                robot.openFlower();
+            } else {
+                robot.closeFlower();
             }
 
             robot.setTargetPollenShooterRPM(robot.getPollenShooterRPMSetting());

@@ -82,10 +82,15 @@ public final class ShotSpots {
 
     /** True if {@code seen} is within all three tolerances of {@code spot}. */
     public static boolean isAt(RobotVision.SeenCode seen, Spot spot) {
+        return isWithin(seen, spot, 1.0);
+    }
+
+    /** True if {@code seen} is within all three tolerances, each multiplied by {@code scale}. */
+    public static boolean isWithin(RobotVision.SeenCode seen, Spot spot, double scale) {
         return seen != null && seen.hasPose && spot != null
-                && Math.abs(seen.lineOfSightCm - spot.losCm) <= LOS_TOLERANCE_CM
-                && Math.abs(seen.bearingDeg - spot.brgDeg) <= BRG_TOLERANCE_DEG
-                && Math.abs(seen.yawDeg - spot.yawDeg) <= YAW_TOLERANCE_DEG;
+                && Math.abs(seen.lineOfSightCm - spot.losCm) <= LOS_TOLERANCE_CM * scale
+                && Math.abs(seen.bearingDeg - spot.brgDeg) <= BRG_TOLERANCE_DEG * scale
+                && Math.abs(seen.yawDeg - spot.yawDeg) <= YAW_TOLERANCE_DEG * scale;
     }
 
     /** The logged spot {@code seen} is currently in, or null if none. */

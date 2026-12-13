@@ -41,8 +41,9 @@ import java.util.concurrent.TimeUnit;
  *   <li>INIT (before {@link #start()}): the selected alliance color (RED or BLUE).</li>
  *   <li>RUN, in priority order:
  *     <ol>
- *       <li>GREEN - in shooting position: a full 4-tag group of our alliance is in view and the
- *           robot is within distance AND angle tolerance of a logged {@link ShotSpots} spot.</li>
+ *       <li>GREEN - in shooting position: at least {@link #GREEN_MIN_TAGS} tags of our alliance's
+ *           group are in view and the robot is within distance AND angle tolerance of a logged
+ *           {@link ShotSpots} spot (with hysteresis and a short dropout hold).</li>
  *       <li>ORANGE - TeleOp is positioning (Square held, see {@link #setPositioning}).</li>
  *       <li>WHITE - a full 4-tag group of our alliance (either SCORING or AUDIENCE) is in view.</li>
  *       <li>RED - otherwise.</li>
@@ -159,6 +160,14 @@ public class RobotVision {
     private boolean positioning = false;  // TeleOp Square positioning is driving the robot
     private SeenCode fullAllianceGroup = null;
     private ShotSpots.Spot shootingSpot = null;
+    private long lastGroupSeenNanos = 0;
+
+    /** GREEN needs at least this many of our group's 4 tags (positioning also continues on 3). */
+    public static final int GREEN_MIN_TAGS = 3;
+    /** Once GREEN, it stays GREEN until a tolerance is exceeded by this factor (hysteresis). */
+    public static final double GREEN_EXIT_SCALE = 1.5;
+    /** GREEN survives a detection dropout this long. */
+    public static final double GREEN_HOLD_SECONDS = 0.25;
 
     /**
      * Smoothing: in RUN, a new light color must be wanted continuously for this long before the
@@ -555,7 +564,23 @@ public class RobotVision {
             }
         }
         fullAllianceGroup = full;
-        shootingSpot = ShotSpots.spotAt(full);
+
+        // GREEN (in shooting position), made steady so it doesn't miss a correctly aimed robot:
+        //  - 3 of 4 tags is enough (same as TeleOp positioning), not only a full group.
+        //  - once GREEN, stay GREEN until tolerances are exceeded by GREEN_EXIT_SCALE, so noise
+        //    right at the tolerance edge doesn't flip it off.
+        //  - a brief detection dropout (motion blur) keeps the last spot for GREEN_HOLD_SECONDS.
+        long now = System.nanoTime();
+        SeenCode group = getAllianceGroup(GREEN_MIN_TAGS);
+        if (group != null && group.hasPose) {
+            lastGroupSeenNanos = now;
+            if (shootingSpot != null && ShotSpots.isWithin(group, shootingSpot, GREEN_EXIT_SCALE)) {
+                return; // still in the same spot
+            }
+            shootingSpot = ShotSpots.spotAt(group);
+        } else if (shootingSpot != null && (now - lastGroupSeenNanos) / 1e9 >= GREEN_HOLD_SECONDS) {
+            shootingSpot = null;
+        }
     }
 
     /** The color the rules want right now, before smoothing. */
@@ -584,8 +609,10 @@ public class RobotVision {
         }
         if (wanted == shown) {
             pendingColor = null; // blip ended before the debounce ran out
+            statusLight.refresh(); // re-send so the light recovers after a hub reset
             return;
         }
+        statusLight.refresh(); // keep showing the old color while the new one is debounced
         long now = System.nanoTime();
         if (wanted != pendingColor) {
             pendingColor = wanted;

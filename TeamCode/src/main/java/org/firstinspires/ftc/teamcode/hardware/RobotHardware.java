@@ -90,6 +90,20 @@ public class RobotHardware {
     public Servo   pollenFeederServo = null;
     public Servo   rampServo = null;
 
+    // --- Flower servo ---
+    /** REV Hub config name of the flower servo. */
+    public static final String FLOWER_SERVO_NAME = "flowerServo";
+    /** Start position = 0 degrees (servo position 0.0, one end of its travel). */
+    public static final double FLOWER_SERVO_START_POSITION = 0.0;
+    /**
+     * TODO(user): the flower servo's full travel in degrees (position 0.0 -> 1.0). Assumed the
+     * same 300 deg servo as the ramp; use 270 for a REV Smart Servo.
+     */
+    public static final double FLOWER_SERVO_FULL_RANGE_DEGREES = 300.0;
+    /** Angle the flower servo moves to while TeleOp X (cross) is held. */
+    public static final double FLOWER_SERVO_OPEN_DEGREES = 110.0;
+    public Servo   flowerServo = null;
+
 
     // --- Sensors ---
     // The status light is NOT here: see StatusLight (owned and driven by RobotVision).
@@ -129,6 +143,9 @@ public class RobotHardware {
         } catch (Exception e) {
             rampServo = null;
         }
+
+        // Flower servo: optional; moved to 0 degrees at the start of every OpMode.
+        flowerServo = initFlowerServo(hardwareMap);
 
         try {
             feederMotor = hardwareMap.get(DcMotor.class, "feederMotor");
@@ -183,6 +200,32 @@ public class RobotHardware {
         // Since nectar shooter is the exact same motor model with the exact same gearing as pollen shooter,
         // share pollenShooterTicksPerRev to prevent any Control Hub configuration type mismatches.
         nectarShooterTicksPerRev = pollenShooterTicksPerRev;
+    }
+
+    /**
+     * Maps the flower servo and moves it to 0 degrees ({@link #FLOWER_SERVO_START_POSITION}).
+     * Static so OpModes that don't use RobotHardware can call it too. Returns null (and does
+     * nothing) if "flowerServo" is not in the configuration.
+     */
+    /** Moves the flower servo to {@code degrees} from its 0-degree start, clamped to its range. */
+    public void setFlowerDegrees(double degrees) {
+        if (flowerServo != null) {
+            flowerServo.setPosition(Range.clip(
+                    FLOWER_SERVO_START_POSITION + degrees / FLOWER_SERVO_FULL_RANGE_DEGREES, 0.0, 1.0));
+        }
+    }
+
+    public void openFlower()  { setFlowerDegrees(FLOWER_SERVO_OPEN_DEGREES); }
+    public void closeFlower() { setFlowerDegrees(0.0); }
+
+    public static Servo initFlowerServo(HardwareMap hardwareMap) {
+        try {
+            Servo servo = hardwareMap.get(Servo.class, FLOWER_SERVO_NAME);
+            servo.setPosition(FLOWER_SERVO_START_POSITION);
+            return servo;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**

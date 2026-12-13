@@ -6,6 +6,8 @@ import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.util.Range;
 
+import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
+
 @TeleOp(name = "Flower Thing Test")
 public class FlowerThingTest extends LinearOpMode {
 
@@ -36,6 +38,7 @@ public class FlowerThingTest extends LinearOpMode {
 
     @Override
     public void runOpMode() {
+        RobotHardware.initFlowerServo(hardwareMap); // flower servo to 0 degrees
 
         CRServo1 = hardwareMap.get(CRServo.class, "CRServo1");
         Servo1 = hardwareMap.get(Servo.class, "Servo1");
