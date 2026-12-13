@@ -64,10 +64,14 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
 * Circle (press): toggle the ramp stowed / deployed.
 * Home / PS button (press, INIT or RUN): switch alliance RED <-> BLUE (starts RED). Shown in the
   header line.
-* Square (press): auto-turn so the shooter points at the current alliance's AprilTags (red 30-37,
-  blue 38-45). The left stick still drives while aligning. It stops when aligned (within 2 degrees),
-  if the tag is out of view for 0.5 s, after 3 s, if the right stick is moved, or if Square is
-  pressed again.
+* Square (press): hold still and look (0.5 s) for the current alliance's AprilTags (red 30-37,
+  blue 38-45). The robot does not rotate to search.
+  * Tag seen: drive to the closest logged shooting spot (D5, E5, A6, B6, C6, D6
+    from the Hive Shot Log). los drives forward/back, brg turns, yaw strafes. It stops when all
+    three are in tolerance (3 cm / 2 deg / 4 deg), if the tag is out of view for 1 s, or after 6 s.
+  * No tag seen: do nothing and turn the status light RED. It stays red until Square
+    or Home is pressed or an alliance tag comes into view.
+  * Any stick input or another Square press cancels at any point.
 * The pollen shooter runs continuously at the pollen shooter setting (starts at
   `DEFAULT_POLLEN_SHOOTER_RPM`). STATE telemetry shows `PollenShooter(Config/Target/Actual)`, all in
   the same unit as `DEFAULT_POLLEN_SHOOTER_RPM`.

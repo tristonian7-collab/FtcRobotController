@@ -23,9 +23,11 @@ import java.util.Locale;
  *   <li>L2 (analog): pollen feeder, RESTING at rest to PRESSED at full press.</li>
  *   <li>Circle (press): toggle ramp STOWED / DEPLOYED.</li>
  *   <li>Home / PS / guide (press, INIT or RUN): switch alliance RED &lt;-&gt; BLUE. Starts RED.</li>
- *   <li>Square (press): auto-turn so the shooter points at the current alliance's AprilTags.
- *       Left stick still drives/strafes while aligning. Stops when aligned, when the tag is lost,
- *       on timeout, if the right stick is moved, or if Square is pressed again.</li>
+ *   <li>Square (press): hold still and look (0.5 s) for the current alliance's AprilTags. If one
+ *       is seen, drive to the closest logged shooting spot (SHOT_SPOTS): los -> forward/back,
+ *       brg -> turn, yaw -> strafe. If none is seen, do nothing and turn the status light RED
+ *       (until Square/Home is pressed or an alliance tag comes into view). Any stick input or
+ *       another Square press cancels.</li>
  *   <li>D-pad Up / Down (INIT only): nectar shooter speed setting +/- 0.5 RPM (see
  *       {@link RobotHardware#DEFAULT_NECTAR_SHOOTER_RPM}); used as the nectar shooter target
  *       once running.</li>
@@ -134,24 +136,41 @@ public class MecanumStraferChassis extends LinearOpMode {
         boolean rampDeployed = false;
         double lastLightPwm = RobotHardware.STATUS_LIGHT_WHITE;
 
-        // --- Square: auto-align the shooter with the current alliance's AprilTags ---
-        // Proportional turn on the camera bearing to the tag group (bearing > 0 = target is left).
-        double alignKp = 0.015;            // turn power per degree of error
-        double alignMinPower = 0.08;       // enough to overcome mecanum roller friction
+        // --- Square: drive to the closest logged shooting spot (see SHOT_SPOTS) ---
+        // Three proportional loops on the alliance tag group, matching the VISION view:
+        //   los -> forward/back,  brg -> turn,  yaw -> strafe.
+        // TODO(user): verify each sign on the field; flip any axis that moves AWAY from its target.
+        double alignDriveSign = -1.0;   // too far (los > target) -> physical forward = driveMecanum backward
+        double alignTurnSign = -1.0;    // positive driveMecanum turn = clockwise; target left needs CCW
+        double alignStrafeSign = 1.0;   // untested guess
+        double alignDriveKp = 0.012;    // power per cm of los error
+        double alignTurnKp = 0.015;     // power per degree of bearing error
+        double alignStrafeKp = 0.012;   // power per degree of yaw error
+        double alignMinPower = 0.08;    // enough to overcome mecanum roller friction
         double alignMaxPower = 0.35;
-        double alignToleranceDeg = 2.0;    // "aligned" when |error| is within this
+        double alignLosToleranceCm = 3.0;
+        double alignBrgToleranceDeg = 2.0;
+        double alignYawToleranceDeg = 4.0; // yaw is the noisiest of the three
         int alignSettleLoops = 3;          // consecutive in-tolerance loops before finishing
-        double alignBearingOffsetDeg = 0.0; // TODO(user): set if the camera isn't centred on the shooter
-        // TODO(user): flip to +1.0 if the robot turns AWAY from the tag.
-        double alignTurnSign = -1.0;       // positive driveMecanum turn = clockwise; target left needs CCW
-        double alignTimeoutSeconds = 3.0;
-        double alignLostSeconds = 0.5;     // give up if the tag is out of view this long
-        double alignCancelStick = 0.2;     // right stick past this cancels the align
+        double alignTimeoutSeconds = 6.0;
+        double alignLostSeconds = 1.0;     // give up if the tag is out of view / has no pose this long
+        double alignCancelStick = 0.2;     // any stick past this cancels the search / align
         boolean aligning = false;
         boolean lastSquare = false;
+        ShotSpot alignSpot = null;
         int alignSettledCount = 0;
         ElapsedTime alignTimer = new ElapsedTime();
         ElapsedTime alignLostTimer = new ElapsedTime();
+
+        // --- Square, step 1: look (standing still) for the alliance's tags ---
+        // A short window instead of a single frame, since detections can flicker frame to frame.
+        double searchLookSeconds = 0.5;
+        boolean searching = false;
+        boolean searchSawOtherAlliance = false;
+        // Set when the look finds no alliance tag: status light shows RED until the next
+        // Square / Home press or until an alliance tag comes into view.
+        boolean searchFailed = false;
+        ElapsedTime searchTimer = new ElapsedTime();
 
         while (opModeIsActive()) {
             vision.update();
@@ -161,25 +180,29 @@ public class MecanumStraferChassis extends LinearOpMode {
             if (home && !lastHome) {
                 alliance = otherAlliance(alliance);
                 log.add("Alliance -> " + alliance);
-                if (aligning) {
+                searchFailed = false;
+                if (aligning || searching) {
                     aligning = false;
+                    searching = false;
                     log.add("Align CANCELLED (alliance changed)");
                 }
             }
             lastHome = home;
 
-            // 0b. Square: start (or cancel) auto-align.
+            // 0b. Square: look for the alliance's tags (robot holds still); as soon as one is
+            // seen, drive to the closest logged shooting spot. Pressing again cancels.
             boolean square = gamepad1.square;
             if (square && !lastSquare) {
-                if (aligning) {
+                searchFailed = false;
+                if (aligning || searching) {
                     aligning = false;
+                    searching = false;
                     log.add("Align CANCELLED (Square)");
                 } else {
-                    aligning = true;
-                    alignSettledCount = 0;
-                    alignTimer.reset();
-                    alignLostTimer.reset();
-                    log.add("Align to " + alliance + " tag START");
+                    searching = true;
+                    searchSawOtherAlliance = false;
+                    searchTimer.reset();
+                    log.add("Search: looking for " + alliance + " tag");
                 }
             }
             lastSquare = square;
@@ -189,40 +212,109 @@ public class MecanumStraferChassis extends LinearOpMode {
             double strafe  =  gamepad1.left_stick_x * maxDrivePower;
             double turn    =  gamepad1.right_stick_x * maxTurnPower;
 
-            // While aligning, the vision loop owns the turn; the driver can still drive/strafe.
+            boolean driverInput = Math.abs(gamepad1.left_stick_x) > alignCancelStick
+                    || Math.abs(gamepad1.left_stick_y) > alignCancelStick
+                    || Math.abs(gamepad1.right_stick_x) > alignCancelStick;
+
+            // Search: hold still and look for an alliance tag for searchLookSeconds; if none
+            // shows up, do nothing and show RED.
+            if (searching) {
+                RobotVision.SeenCode seen = vision.getClosest(alliance);
+
+                // Diagnostic: tags are in view but they belong to the other alliance.
+                if (seen == null && !searchSawOtherAlliance
+                        && vision.isAllianceSeen(otherAlliance(alliance))) {
+                    searchSawOtherAlliance = true;
+                    log.add("Search: saw " + otherAlliance(alliance) + " tag (ignored, team is "
+                            + alliance + ")");
+                }
+
+                if (driverInput) {
+                    searching = false;
+                    log.add("Search CANCELLED (driver input)");
+                } else if (seen != null) {
+                    // Found it (pose may lag a frame or two; the align loop waits
+                    // alignLostSeconds for it). Hand over to the drive-to-spot loops below.
+                    searching = false;
+                    forward = 0.0;
+                    strafe = 0.0;
+                    turn = 0.0;
+                    alignSpot = null; // picked once a pose is available (below)
+                    aligning = true;
+                    alignSettledCount = 0;
+                    alignTimer.reset();
+                    alignLostTimer.reset();
+                    log.add("Found " + alliance + " tag: " + seen.name);
+                } else if (searchTimer.seconds() >= searchLookSeconds) {
+                    searching = false;
+                    searchFailed = true;
+                    forward = 0.0;
+                    strafe = 0.0;
+                    turn = 0.0;
+                    log.add("Search: no " + alliance + " tag in view");
+                } else {
+                    // Hold still while looking.
+                    forward = 0.0;
+                    strafe = 0.0;
+                    turn = 0.0;
+                }
+            }
+
+            // While aligning, the vision loops own all three axes; any stick input cancels.
             if (aligning) {
                 RobotVision.SeenCode target = vision.getClosest(alliance);
-                if (Math.abs(gamepad1.right_stick_x) > alignCancelStick) {
+                if (driverInput) {
                     aligning = false;
-                    log.add("Align CANCELLED (driver turned)");
+                    log.add("Align CANCELLED (driver input)");
                 } else if (alignTimer.seconds() > alignTimeoutSeconds) {
                     aligning = false;
                     log.add("Align TIMED OUT");
                 } else if (target == null || !target.hasPose) {
-                    turn = 0.0; // hold still and wait for the tag to come back
+                    // Hold still and wait for the tag to come back.
+                    forward = 0.0;
+                    strafe = 0.0;
+                    turn = 0.0;
                     if (alignLostTimer.seconds() > alignLostSeconds) {
                         aligning = false;
                         log.add("Align STOPPED (no " + alliance + " tag in view)");
                     }
                 } else {
                     alignLostTimer.reset();
-                    double error = target.bearingDeg - alignBearingOffsetDeg;
-                    if (Math.abs(error) <= alignToleranceDeg) {
-                        turn = 0.0;
+                    if (alignSpot == null) {
+                        alignSpot = closestSpot(target);
+                        log.add(String.format(Locale.US,
+                                "Align -> %s (los %.1f brg %+.1f yaw %+.1f)",
+                                alignSpot.tile, alignSpot.losCm, alignSpot.brgDeg,
+                                alignSpot.yawDeg));
+                    }
+                    double losError = target.lineOfSightCm - alignSpot.losCm; // + = too far
+                    double brgError = target.bearingDeg - alignSpot.brgDeg;
+                    double yawError = target.yawDeg - alignSpot.yawDeg;
+                    forward = alignDriveSign * pControl(losError, alignDriveKp,
+                            alignMinPower, alignMaxPower, alignLosToleranceCm);
+                    turn = alignTurnSign * pControl(brgError, alignTurnKp,
+                            alignMinPower, alignMaxPower, alignBrgToleranceDeg);
+                    strafe = alignStrafeSign * pControl(yawError, alignStrafeKp,
+                            alignMinPower, alignMaxPower, alignYawToleranceDeg);
+
+                    if (forward == 0.0 && turn == 0.0 && strafe == 0.0) {
                         if (++alignSettledCount >= alignSettleLoops) {
                             aligning = false;
-                            log.add(String.format(Locale.US, "Align DONE (%.1f deg off)", error));
+                            log.add(String.format(Locale.US,
+                                    "Align DONE at %s (los %+.1f brg %+.1f yaw %+.1f off)",
+                                    alignSpot.tile, losError, brgError, yawError));
                         }
                     } else {
                         alignSettledCount = 0;
-                        double power = Math.max(alignMinPower,
-                                Math.min(alignMaxPower, Math.abs(error) * alignKp));
-                        turn = alignTurnSign * Math.signum(error) * power;
                     }
                 }
             }
             robot.driveMecanum(forward, strafe, turn);
-            ui.setHeader("Chassis RUNNING | Team: %s%s", alliance, aligning ? " | ALIGNING" : "");
+            String alignStatus = searching ? " | LOOKING FOR TAG"
+                    : aligning ? " | ALIGNING -> " + (alignSpot != null ? alignSpot.tile : "...")
+                    : searchFailed ? " | NO TAG FOUND"
+                    : "";
+            ui.setHeader("Chassis RUNNING | Team: %s%s", alliance, alignStatus);
 
             // 2. Intake: R1 held
             boolean intakeOn = gamepad1.right_bumper;
@@ -280,9 +372,16 @@ public class MecanumStraferChassis extends LinearOpMode {
             robot.setTargetNectarShooterRPM(robot.getNectarShooterRPMSetting());
 
             // 6. Status light tracks the firing position (touching the hive wall).
+            // A failed Square search overrides it with RED until an alliance tag is in view.
+            if (searchFailed && vision.isAllianceSeen(alliance)) {
+                searchFailed = false;
+            }
             double lightPwm;
             String lightReason;
-            if (vision.isAtFiringPosition()) {
+            if (searchFailed) {
+                lightPwm = RobotHardware.STATUS_LIGHT_RED;
+                lightReason = "Light RED (no " + alliance + " tag found)";
+            } else if (vision.isAtFiringPosition()) {
                 lightPwm = RobotHardware.STATUS_LIGHT_GREEN;
                 lightReason = "Light GREEN (at firing position)";
             } else if (vision.isCalibrated() && vision.isHiveSeen()) {
@@ -302,6 +401,66 @@ public class MecanumStraferChassis extends LinearOpMode {
         }
 
         vision.close();
+    }
+
+    /** A logged shooting spot: the camera's view of the hive from a tile where shots scored. */
+    private static final class ShotSpot {
+        final String tile;
+        final double losCm;
+        final double brgDeg;
+        final double yawDeg;
+
+        ShotSpot(String tile, double losCm, double brgDeg, double yawDeg) {
+            this.tile = tile;
+            this.losCm = losCm;
+            this.brgDeg = brgDeg;
+            this.yawDeg = yawDeg;
+        }
+    }
+
+    /**
+     * Spots from the Hive Shot Log (2026-12-12), all 2/3 or better. Values are the VISION view's
+     * los / brg / yaw at the moment of the shot. C6's bearing had no sign written; assumed +.
+     */
+    private static final ShotSpot[] SHOT_SPOTS = {
+            new ShotSpot("D5",  94.4, +12.3, +11.8), // 3/4
+            new ShotSpot("E5",  96.0,  +9.6, -15.0), // 2/3
+            new ShotSpot("A6", 101.8,  -0.3, +14.8), // 3/4
+            new ShotSpot("B6",  95.5, +11.6, +13.5), // 4/4
+            new ShotSpot("C6",  91.0, +14.0,  +8.0), // 4/4
+            new ShotSpot("D6",  96.4,  +3.8,  -9.8), // 4/4
+    };
+
+    /**
+     * How many cm of los one degree of yaw is worth when picking the closest spot. los says how
+     * far from the hive, yaw says which side of it - the two together locate the robot.
+     */
+    private static final double SPOT_CM_PER_YAW_DEG = 1.0;
+
+    /** Closest logged spot to what the camera sees now, by los and yaw (bearing is just a turn). */
+    private static ShotSpot closestSpot(RobotVision.SeenCode seen) {
+        ShotSpot best = SHOT_SPOTS[0];
+        double bestDist = Double.MAX_VALUE;
+        for (ShotSpot spot : SHOT_SPOTS) {
+            double dLos = seen.lineOfSightCm - spot.losCm;
+            double dYaw = (seen.yawDeg - spot.yawDeg) * SPOT_CM_PER_YAW_DEG;
+            double dist = Math.hypot(dLos, dYaw);
+            if (dist < bestDist) {
+                bestDist = dist;
+                best = spot;
+            }
+        }
+        return best;
+    }
+
+    /** Proportional output clipped to [min, max] power; 0 once |error| is within tolerance. */
+    private static double pControl(double error, double kp, double minPower, double maxPower,
+                                   double tolerance) {
+        if (Math.abs(error) <= tolerance) {
+            return 0.0;
+        }
+        double power = Math.max(minPower, Math.min(maxPower, Math.abs(error) * kp));
+        return Math.signum(error) * power;
     }
 
     private static RobotVision.Alliance otherAlliance(RobotVision.Alliance alliance) {
