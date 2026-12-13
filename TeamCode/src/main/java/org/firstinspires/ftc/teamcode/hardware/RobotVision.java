@@ -46,6 +46,7 @@ import java.util.concurrent.TimeUnit;
  *           {@link ShotSpots} spot (with hysteresis and a short dropout hold).</li>
  *       <li>ORANGE - TeleOp is positioning (Square held, see {@link #setPositioning}).</li>
  *       <li>WHITE - a full 4-tag group of our alliance (either SCORING or AUDIENCE) is in view.</li>
+ *       <li>VIOLET (purple) - only part of a group of our alliance is in view (1-3 of 4 tags).</li>
  *       <li>RED - otherwise.</li>
  *     </ol>
  *   </li>
@@ -159,6 +160,7 @@ public class RobotVision {
     private boolean started = false;      // false = INIT (alliance preview + selectable)
     private boolean positioning = false;  // TeleOp Square positioning is driving the robot
     private SeenCode fullAllianceGroup = null;
+    private SeenCode partialAllianceGroup = null; // closest 1-3 of 4 group; only if no full group
     private ShotSpots.Spot shootingSpot = null;
     private long lastGroupSeenNanos = 0;
 
@@ -537,6 +539,16 @@ public class RobotVision {
         return fullAllianceGroup != null;
     }
 
+    /** True if only part (1-3 of 4 tags) of a group of our alliance is in view, and no full group. */
+    public boolean isPartialAllianceGroupSeen() {
+        return partialAllianceGroup != null;
+    }
+
+    /** Closest partially visible group of our alliance (1-3 of 4 tags); null if none / a full one is seen. */
+    public SeenCode getPartialAllianceGroup() {
+        return partialAllianceGroup;
+    }
+
     /** The logged spot the robot is currently in (distance + angle), or null if none. */
     public ShotSpots.Spot getShootingSpot() {
         return shootingSpot;
@@ -564,6 +576,7 @@ public class RobotVision {
             }
         }
         fullAllianceGroup = full;
+        partialAllianceGroup = full == null ? getAllianceGroup(1) : null;
 
         // GREEN (in shooting position), made steady so it doesn't miss a correctly aimed robot:
         //  - 3 of 4 tags is enough (same as TeleOp positioning), not only a full group.
@@ -593,6 +606,8 @@ public class RobotVision {
             return StatusLight.Color.ORANGE;
         } else if (fullAllianceGroup != null) {
             return StatusLight.Color.WHITE;
+        } else if (partialAllianceGroup != null) {
+            return StatusLight.Color.VIOLET;
         } else {
             return StatusLight.Color.RED;
         }

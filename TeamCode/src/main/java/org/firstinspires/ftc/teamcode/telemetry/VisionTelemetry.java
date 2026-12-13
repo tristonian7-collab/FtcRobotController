@@ -85,6 +85,10 @@ public class VisionTelemetry implements TelemetryView {
             reason = "positioning";
         } else if (vision.isFullAllianceGroupSeen()) {
             reason = "full " + vision.getAlliance() + " group in view";
+        } else if (vision.isPartialAllianceGroupSeen()) {
+            RobotVision.SeenCode partial = vision.getPartialAllianceGroup();
+            reason = "partial " + vision.getAlliance() + " group (" + partial.tagsSeen + "/"
+                    + partial.tagsTotal + " tags)";
         } else {
             reason = "no full " + vision.getAlliance() + " group (4 tags)";
         }
