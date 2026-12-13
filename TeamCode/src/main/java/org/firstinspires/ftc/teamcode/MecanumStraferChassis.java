@@ -27,7 +27,9 @@ import java.util.Locale;
  *   <li>Square (hold): position. While held and a full 4-tag group of our alliance is in view,
  *       drive to the closest logged shooting spot ({@link ShotSpots}): los -> forward/back,
  *       brg -> turn, yaw -> strafe. Sticks are ignored while positioning. Let go to stop. If no
- *       full group is in view, the sticks drive as normal.</li>
+ *       full group is in view, the sticks drive as normal. Once positioning has started it
+ *       keeps going on 3 of 4 tags, and rides through short detection dropouts (motion blur)
+ *       using the last good target.</li>
  *   <li>D-pad Up / Down (INIT only): nectar shooter speed setting +/- 0.5 RPM (see
  *       {@link RobotHardware#DEFAULT_NECTAR_SHOOTER_RPM}); used as the nectar shooter target
  *       once running.</li>
@@ -131,6 +133,15 @@ public class MecanumStraferChassis extends LinearOpMode {
         boolean lastPositioning = false;
         ShotSpots.Spot alignSpot = null; // picked once per Square hold
 
+        // Motion-blur tolerance while positioning:
+        //  - starting needs the full 4-tag group; once going, 3 of 4 tags is enough.
+        //  - if the group drops out for a frame or two, keep driving on the last good target
+        //    for up to alignHoldSeconds instead of stopping (avoids stop-and-go).
+        int alignContinueMinTags = 3;
+        double alignHoldSeconds = 0.25;
+        RobotVision.SeenCode lastGoodTarget = null;
+        long lastGoodNanos = 0;
+
         while (opModeIsActive()) {
             vision.update();
 
@@ -141,11 +152,25 @@ public class MecanumStraferChassis extends LinearOpMode {
 
             // 1b. Square held: position on the full alliance group (overrides the sticks).
             boolean squareHeld = gamepad1.square;
-            RobotVision.SeenCode target = vision.getFullAllianceGroup();
-            boolean positioning = squareHeld && target != null && target.hasPose;
-            if (!squareHeld) {
+            RobotVision.SeenCode target = null;
+            if (squareHeld) {
+                RobotVision.SeenCode seen = lastPositioning
+                        ? vision.getAllianceGroup(alignContinueMinTags)
+                        : vision.getFullAllianceGroup();
+                long now = System.nanoTime();
+                if (seen != null && seen.hasPose) {
+                    lastGoodTarget = seen;
+                    lastGoodNanos = now;
+                    target = seen;
+                } else if (lastPositioning && lastGoodTarget != null
+                        && (now - lastGoodNanos) / 1e9 < alignHoldSeconds) {
+                    target = lastGoodTarget; // brief dropout: coast on the last good target
+                }
+            } else {
                 alignSpot = null; // next hold picks a fresh spot
+                lastGoodTarget = null;
             }
+            boolean positioning = target != null;
             if (positioning) {
                 if (alignSpot == null) {
                     alignSpot = ShotSpots.closest(target);

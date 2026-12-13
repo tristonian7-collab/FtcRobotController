@@ -5,6 +5,8 @@ import android.util.Size;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.ExposureControl;
+import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.GainControl;
 import org.firstinspires.ftc.robotcore.external.matrices.MatrixF;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
@@ -18,6 +20,7 @@ import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Camera counterpart to {@link RobotHardware}: owns the {@link VisionPortal} and
@@ -69,6 +72,20 @@ public class RobotVision {
      */
     public static final Size CAMERA_RESOLUTION = new Size(864, 480);
 
+    // --- Anti motion blur ---
+    /**
+     * Manual exposure. Auto-exposure on the C270 picks ~30 ms+ indoors, which smears the tags as
+     * soon as the robot moves. Shorter = less blur but darker image (compensate with GAIN).
+     * TODO(user): tune on the field with the SDK sample ConceptAprilTagOptimizeExposure.
+     */
+    public static final long CAMERA_EXPOSURE_MS = 5;
+    /** Manual gain, clipped to the camera's supported range. Higher = brighter but grainier. */
+    public static final int CAMERA_GAIN = 250;
+    /**
+     * Draw the 3D axes + cube on each tag in the live view. Display only (no effect on pose),
+     * but costs Control Hub CPU / frame rate. Tag outline + ID are always drawn.
+     */
+    public static final boolean DRAW_DEBUG_OVERLAYS = false;
     // --- Hive geometry ---
     /** Middle of the 4 tags, in the SDK's cluster frame (inches). From getBioBuzzCluster(). */
     public static final double HIVE_CENTER_X_IN = 0.0;
@@ -129,6 +146,7 @@ public class RobotVision {
 
     private VisionPortal visionPortal = null;
     private AprilTagProcessor aprilTag = null;
+    private boolean cameraControlsApplied = false;
 
     private List<SeenCode> seenCodes = Collections.emptyList();
     private SeenCode bestHive = null;
@@ -188,9 +206,40 @@ public class RobotVision {
 
     /** Refreshes the cached snapshot from the processor and the status light. Call once per loop. */
     public void update() {
+        applyCameraControls();
         refreshDetections();
         refreshAllianceState();
         refreshLight();
+    }
+
+    /**
+     * Sets manual exposure + gain once the camera is streaming (controls are unavailable before
+     * that). Non-blocking: switches the mode on one call and sets the values on the next.
+     */
+    private void applyCameraControls() {
+        if (cameraControlsApplied || visionPortal == null
+                || visionPortal.getCameraState() != VisionPortal.CameraState.STREAMING) {
+            return;
+        }
+        try {
+            ExposureControl exposure = visionPortal.getCameraControl(ExposureControl.class);
+            if (exposure == null) {
+                cameraControlsApplied = true; // camera doesn't support it; don't retry
+                return;
+            }
+            if (exposure.getMode() != ExposureControl.Mode.Manual) {
+                exposure.setMode(ExposureControl.Mode.Manual);
+                return; // let the mode switch settle; set the values next loop
+            }
+            exposure.setExposure(CAMERA_EXPOSURE_MS, TimeUnit.MILLISECONDS);
+            GainControl gain = visionPortal.getCameraControl(GainControl.class);
+            if (gain != null) {
+                gain.setGain(Math.max(gain.getMinGain(), Math.min(gain.getMaxGain(), CAMERA_GAIN)));
+            }
+        } catch (Exception e) {
+            // Leave the camera on auto rather than crash the OpMode.
+        }
+        cameraControlsApplied = true;
     }
 
     private void refreshDetections() {
@@ -459,6 +508,19 @@ public class RobotVision {
     /** Closest group of our alliance with all 4 tags in view (SCORING or AUDIENCE); null if none. */
     public SeenCode getFullAllianceGroup() {
         return fullAllianceGroup;
+    }
+
+    /**
+     * Closest cluster of our alliance with at least {@code minTags} of its 4 tags in view; null if
+     * none. Used to keep positioning going when one tag blurs out for a frame.
+     */
+    public SeenCode getAllianceGroup(int minTags) {
+        for (SeenCode code : seenCodes) { // nearest first
+            if (code.alliance == alliance && code.isCluster && code.tagsSeen >= minTags) {
+                return code;
+            }
+        }
+        return null;
     }
 
     /** True if a full 4-tag group of our alliance is in view. */
