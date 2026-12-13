@@ -66,8 +66,8 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
   header line.
 * Square (press): hold still and look (0.5 s) for the current alliance's AprilTags (red 30-37,
   blue 38-45). The robot does not rotate to search.
-  * Tag seen: drive to the closest logged shooting spot (D5, E5, A6, B6, C6, D6
-    from the Hive Shot Log). los drives forward/back, brg turns, yaw strafes. It stops when all
+  * Tag seen: drive to the closest logged shooting spot (16 spots from `hive_shot_log.md`,
+    copied into `SHOT_SPOTS`). los drives forward/back, brg turns, yaw strafes. It stops when all
     three are in tolerance (3 cm / 2 deg / 4 deg), if the tag is out of view for 1 s, or after 6 s.
   * No tag seen: do nothing and turn the status light RED. It stays red until Square
     or Home is pressed or an alliance tag comes into view.

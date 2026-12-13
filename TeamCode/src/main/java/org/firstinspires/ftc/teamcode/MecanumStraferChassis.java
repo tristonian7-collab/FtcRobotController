@@ -419,16 +419,28 @@ public class MecanumStraferChassis extends LinearOpMode {
     }
 
     /**
-     * Spots from the Hive Shot Log (2026-12-12), all 2/3 or better. Values are the VISION view's
-     * los / brg / yaw at the moment of the shot. C6's bearing had no sign written; assumed +.
+     * Spots from hive_shot_log.md (Log 2, 2026-12-12), all 2/3 or better. Values are the VISION
+     * view's los / brg / yaw at the moment of the shot, relative to the tag group in view (so the
+     * tile names are just labels). Unsigned values on the sheet (yaw of D5/A6/B6/C6, brg of C6)
+     * are assumed +. Keep in sync with hive_shot_log.md.
      */
     private static final ShotSpot[] SHOT_SPOTS = {
+            new ShotSpot("B1",  90.9,  +7.2,  -7.8), // 3/4
+            new ShotSpot("C1",  94.1, +14.4,  +7.9), // 4/4
+            new ShotSpot("D1",  99.4,  +6.5, +16.7), // 4/4
+            new ShotSpot("E1", 105.3,  +3.8, +24.1), // 3/4
+            new ShotSpot("B2",  91.2, +11.0, -11.2), // 4/4
+            new ShotSpot("D2",  79.1,  +8.1, +15.2), // 3/4
+            new ShotSpot("E2",  98.1,  +9.9, +31.2), // 4/4
+            new ShotSpot("B5",  88.4, +14.1, +27.3), // 4/4
+            new ShotSpot("C5",  81.0, +13.1, +18.2), // 3/4
             new ShotSpot("D5",  94.4, +12.3, +11.8), // 3/4
             new ShotSpot("E5",  96.0,  +9.6, -15.0), // 2/3
             new ShotSpot("A6", 101.8,  -0.3, +14.8), // 3/4
             new ShotSpot("B6",  95.5, +11.6, +13.5), // 4/4
             new ShotSpot("C6",  91.0, +14.0,  +8.0), // 4/4
             new ShotSpot("D6",  96.4,  +3.8,  -9.8), // 4/4
+            new ShotSpot("E6", 103.6,  +0.2, -15.2), // 3/4
     };
 
     /**
