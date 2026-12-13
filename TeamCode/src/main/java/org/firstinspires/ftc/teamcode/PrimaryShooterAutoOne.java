@@ -103,10 +103,21 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         }
 
         // INIT loop: keep telemetry live and the D-pad view toggle responsive before PLAY.
+        // Home (guide/PS) toggles the alliance RED <-> BLUE (status light shows it).
+        boolean lastHome = false;
         while (!isStarted() && !isStopRequested()) {
+            boolean home = gamepad1.guide;
+            if (home && !lastHome) {
+                vision.toggleAlliance();
+                log.add("Alliance -> %s", vision.getAlliance());
+            }
+            lastHome = home;
+            ui.setHeader("primaryshooterautoone: INIT | Team: %s (Home to switch)",
+                    vision.getAlliance());
             tick();
             idle();
         }
+        vision.start(); // locks the alliance; light switches to the RUN rules
 
         if (opModeIsActive()) {
             ui.setHeader("primaryshooterautoone: RUNNING");

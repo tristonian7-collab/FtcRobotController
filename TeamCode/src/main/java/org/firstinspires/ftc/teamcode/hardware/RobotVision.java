@@ -31,6 +31,22 @@ import java.util.List;
  * <p>
  * Every BioBuzz group (SCORING and AUDIENCE, IDs 30-45) is mounted on a hive face, so any of
  * them counts as a hive for distance / angle.
+ * <p>
+ * Also owns the {@link StatusLight} and the selected alliance, and sets the light on every
+ * {@link #update()} so the rules are the same in every TeleOp and Auto:
+ * <ul>
+ *   <li>INIT (before {@link #start()}): the selected alliance color (RED or BLUE).</li>
+ *   <li>RUN, in priority order:
+ *     <ol>
+ *       <li>GREEN - in shooting position: a full 4-tag group of our alliance is in view and the
+ *           robot is within distance AND angle tolerance of a logged {@link ShotSpots} spot.</li>
+ *       <li>ORANGE - TeleOp is positioning (Square held, see {@link #setPositioning}).</li>
+ *       <li>WHITE - a full 4-tag group of our alliance (either SCORING or AUDIENCE) is in view.</li>
+ *       <li>RED - otherwise.</li>
+ *     </ol>
+ *   </li>
+ * </ul>
+ * The alliance can only be changed during INIT; {@link #start()} locks it.
  */
 public class RobotVision {
 
@@ -67,7 +83,7 @@ public class RobotVision {
     /** Ground distance used for the live dh calibration readout. */
     public static final double DH_CALIBRATION_GROUND_CM = 100.0;
 
-    // --- Firing position (status light GREEN) ---
+    // --- Firing position by ground distance (legacy; the status light uses ShotSpots instead) ---
     /** TODO(user): ground distance with the robot touching the hive wall. NaN = not set. */
     public static final double FIRING_GROUND_DISTANCE_CM = Double.NaN;
     /** GREEN when |ground - FIRING_GROUND_DISTANCE_CM| <= this. */
@@ -118,8 +134,29 @@ public class RobotVision {
     private SeenCode bestHive = null;
     private SeenCode primary = null;
 
-    /** Safe to call unguarded: swallows a missing/unconfigured webcam and stays inert. */
+    // --- Status light state ---
+    private final StatusLight statusLight = new StatusLight();
+    private Alliance alliance = Alliance.RED;
+    private boolean started = false;      // false = INIT (alliance preview + selectable)
+    private boolean positioning = false;  // TeleOp Square positioning is driving the robot
+    private SeenCode fullAllianceGroup = null;
+    private ShotSpots.Spot shootingSpot = null;
+
+    /**
+     * Smoothing: in RUN, a new light color must be wanted continuously for this long before the
+     * light switches, so a detection that drops out for a frame or two doesn't flash the light.
+     */
+    public static final double LIGHT_DEBOUNCE_SECONDS = 0.25;
+    private StatusLight.Color pendingColor = null;
+    private long pendingSinceNanos = 0;
+
+    /**
+     * Safe to call unguarded: swallows a missing/unconfigured webcam and stays inert. Also maps
+     * the status light and shows the alliance color.
+     */
     public void init(HardwareMap hardwareMap, boolean enableLiveView) {
+        statusLight.init(hardwareMap);
+        refreshLight();
         try {
             aprilTag = new AprilTagProcessor.Builder()
                     .setDrawAxes(true)
@@ -149,8 +186,14 @@ public class RobotVision {
         }
     }
 
-    /** Refreshes the cached snapshot from the processor. Call once per loop. */
+    /** Refreshes the cached snapshot from the processor and the status light. Call once per loop. */
     public void update() {
+        refreshDetections();
+        refreshAllianceState();
+        refreshLight();
+    }
+
+    private void refreshDetections() {
         if (aprilTag == null) {
             seenCodes = Collections.emptyList();
             bestHive = null;
@@ -373,6 +416,123 @@ public class RobotVision {
         double sq = bestHive.lineOfSightCm * bestHive.lineOfSightCm
                 - DH_CALIBRATION_GROUND_CM * DH_CALIBRATION_GROUND_CM;
         return sq > 0 ? Math.sqrt(sq) : Double.NaN;
+    }
+
+    // --- Alliance / status light ---
+
+    /** Selects the alliance. Ignored after {@link #start()} (alliance is INIT-only). */
+    public void setAlliance(Alliance newAlliance) {
+        if (started || newAlliance == null || newAlliance == Alliance.NONE) {
+            return;
+        }
+        alliance = newAlliance;
+        refreshAllianceState();
+        refreshLight();
+    }
+
+    /** Flips RED &lt;-&gt; BLUE. Ignored after {@link #start()}. */
+    public void toggleAlliance() {
+        setAlliance(alliance == Alliance.RED ? Alliance.BLUE : Alliance.RED);
+    }
+
+    public Alliance getAlliance() {
+        return alliance;
+    }
+
+    /** Call once after PLAY: locks the alliance and switches the light to the RUN rules. */
+    public void start() {
+        started = true;
+        statusLight.set(wantedColor()); // first RUN color shows immediately
+        pendingColor = null;
+    }
+
+    public boolean isStarted() {
+        return started;
+    }
+
+    /** TeleOp: true while Square positioning is actively driving the robot (ORANGE). */
+    public void setPositioning(boolean active) {
+        positioning = active;
+        refreshLight();
+    }
+
+    /** Closest group of our alliance with all 4 tags in view (SCORING or AUDIENCE); null if none. */
+    public SeenCode getFullAllianceGroup() {
+        return fullAllianceGroup;
+    }
+
+    /** True if a full 4-tag group of our alliance is in view. */
+    public boolean isFullAllianceGroupSeen() {
+        return fullAllianceGroup != null;
+    }
+
+    /** The logged spot the robot is currently in (distance + angle), or null if none. */
+    public ShotSpots.Spot getShootingSpot() {
+        return shootingSpot;
+    }
+
+    /** True if the robot is in a logged shooting position for our alliance's full group. */
+    public boolean isInShootingPosition() {
+        return shootingSpot != null;
+    }
+
+    public StatusLight.Color getStatusLightColor() {
+        return statusLight.getColor();
+    }
+
+    public boolean isStatusLightPresent() {
+        return statusLight.isPresent();
+    }
+
+    private void refreshAllianceState() {
+        SeenCode full = null;
+        for (SeenCode code : seenCodes) { // nearest first
+            if (code.alliance == alliance && code.isCluster && code.tagsSeen >= code.tagsTotal) {
+                full = code;
+                break;
+            }
+        }
+        fullAllianceGroup = full;
+        shootingSpot = ShotSpots.spotAt(full);
+    }
+
+    /** The color the rules want right now, before smoothing. */
+    private StatusLight.Color wantedColor() {
+        if (!started) {
+            return alliance == Alliance.BLUE ? StatusLight.Color.BLUE : StatusLight.Color.RED;
+        } else if (shootingSpot != null) {
+            return StatusLight.Color.GREEN;
+        } else if (positioning) {
+            return StatusLight.Color.ORANGE;
+        } else if (fullAllianceGroup != null) {
+            return StatusLight.Color.WHITE;
+        } else {
+            return StatusLight.Color.RED;
+        }
+    }
+
+    private void refreshLight() {
+        StatusLight.Color wanted = wantedColor();
+        StatusLight.Color shown = statusLight.getColor();
+        if (!started || shown == null) {
+            // INIT (alliance preview) is immediate - no detections involved.
+            statusLight.set(wanted);
+            pendingColor = null;
+            return;
+        }
+        if (wanted == shown) {
+            pendingColor = null; // blip ended before the debounce ran out
+            return;
+        }
+        long now = System.nanoTime();
+        if (wanted != pendingColor) {
+            pendingColor = wanted;
+            pendingSinceNanos = now;
+        }
+        if ((now - pendingSinceNanos) / 1e9 >= LIGHT_DEBOUNCE_SECONDS) {
+            statusLight.set(wanted);
+            pendingColor = null;
+        }
     }
 
     public boolean isCameraAvailable() {

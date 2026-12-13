@@ -16,7 +16,7 @@ Create one instance per OpMode and call `robot.init(hardwareMap)` first. Config 
 | Intake motor | `feederMotor` | Optional |
 | Feeder gate servo (positional) | `feederServo` | Optional |
 | Pollen feeder servo (positional) | `pollenFeederServo` | Optional |
-| Status light (goBilda, servo port 1) | `statusLight` | Optional |
+| Status light (goBilda, servo port 1) | `statusLight` (mapped by `StatusLight`, owned by `RobotVision`) | Optional |
 | IMU | `imu` | Optional |
 | Webcam | `Webcam 1` (mapped by each vision OpMode, not `RobotHardware`) | Optional |
 
@@ -28,7 +28,27 @@ removed because they are no longer on the robot.
 
 Key helpers: `driveMecanum(forward, strafe, turn)` (positive strafe = right, negative = left),
 `stopDrive()`, `setIntakePower()`, `setFeederServoPosition()`, `setPollenFeederServoPosition()`,
-`setTargetPollenShooterRPM()` / `getPollenShooterRPM()`, and `setStatusLightWhite/Green/Red()`.
+`setTargetPollenShooterRPM()` / `getPollenShooterRPM()`.
+
+### Status light (all OpModes)
+
+`hardware/StatusLight.java` only knows how to show a color (`StatusLight.Color` enum with the
+goBilda PWM positions). `RobotVision` owns it and sets it on every `vision.update()`, so the
+rules are the same in every TeleOp and Auto:
+
+* INIT: the selected alliance color (RED or BLUE). Alliance can only be changed in INIT;
+  `vision.start()` (called right after PLAY) locks it.
+* RUN, in priority order:
+  1. GREEN: in shooting position - a full 4-tag group of our alliance is in view and los / brg /
+     yaw are all within tolerance (3 cm / 2 deg / 4 deg) of a logged spot in `ShotSpots`.
+  2. ORANGE: TeleOp Square positioning is active.
+  3. WHITE: a full 4-tag group of our alliance (SCORING or AUDIENCE) is in view.
+  4. RED: otherwise.
+
+  Smoothing: in RUN a new color must hold for `RobotVision.LIGHT_DEBOUNCE_SECONDS` (0.25 s)
+  before the light switches, so a tag dropping out for a frame doesn't flash it.
+
+The shooting spots (from `hive_shot_log.md`) live in `hardware/ShotSpots.java`.
 
 Pollen shooter speed is closed-loop (RPM via `DcMotorEx` velocity). The only pollen shooter API is
 RPM; the old power-based API is gone. The shared default is
@@ -62,24 +82,21 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
 * R2 (analog): nectar gate, closed at rest to open at full press.
 * L2 (analog): pollen feeder, resting at rest to pressed at full press.
 * Circle (press): toggle the ramp stowed / deployed.
-* Home / PS button (press, INIT or RUN): switch alliance RED <-> BLUE (starts RED). Shown in the
-  header line.
-* Square (press): hold still and look (0.5 s) for the current alliance's AprilTags (red 30-37,
-  blue 38-45). The robot does not rotate to search.
-  * Tag seen: drive to the closest logged shooting spot (16 spots from `hive_shot_log.md`,
-    copied into `SHOT_SPOTS`). los drives forward/back, brg turns, yaw strafes. It stops when all
-    three are in tolerance (3 cm / 2 deg / 4 deg), if the tag is out of view for 1 s, or after 6 s.
-  * No tag seen: do nothing and turn the status light RED. It stays red until Square
-    or Home is pressed or an alliance tag comes into view.
-  * Any stick input or another Square press cancels at any point.
+* Home / PS button (press, INIT only): switch alliance RED <-> BLUE (starts RED). Shown in the
+  header line and on the status light. Locked once PLAY is pressed. The primary autos use the
+  same Home toggle; the secondary autos use their fixed `TARGET_ALLIANCE`.
+* Square (hold): position. While held and a full 4-tag group of our alliance (red 30-37,
+  blue 38-45) is in view, drive to the closest logged shooting spot (`ShotSpots`, picked once per
+  hold). los drives forward/back, brg turns, yaw strafes; each axis stops inside its tolerance
+  (3 cm / 2 deg / 4 deg). Sticks are ignored while positioning. Let go to stop. If no full group
+  is in view, the sticks drive as normal.
 * The pollen shooter runs continuously at the pollen shooter setting (starts at
   `DEFAULT_POLLEN_SHOOTER_RPM`). STATE telemetry shows `PollenShooter(Config/Target/Actual)`, all in
   the same unit as `DEFAULT_POLLEN_SHOOTER_RPM`.
 * The nectar shooter is closed loop (encoder velocity control) and runs continuously at its own
   RPM setting (starts at `DEFAULT_NECTAR_SHOOTER_RPM`). During INIT, D-pad Up/Down change that
   setting by 0.5 RPM.
-* Status light: white = no tag, red = tag seen but out of range, green = tag in range (130-150 cm).
-  The light cycles through colors during INIT to confirm wiring.
+* Status light: see "Status light (all OpModes)" above.
 
 ### Autonomous conventions
 

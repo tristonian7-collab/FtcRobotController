@@ -57,10 +57,6 @@ public class RobotHardware {
     private LinearOpMode opMode = null;
     private Runnable loopHook = null;
 
-    // Last-commanded status light PWM (servos can't be read back meaningfully), reported by
-    // the STATE view.
-    private double statusLightPosition = Double.NaN;
-
     // --- Drivetrain (4-motor Mecanum chassis) ---
     public DcMotor frontLeftDrive  = null;
     public DcMotor frontRightDrive = null;
@@ -95,15 +91,15 @@ public class RobotHardware {
     public Servo   rampServo = null;
 
 
-    // --- Status Light / Sensors ---
-    public Servo statusLight = null;
+    // --- Sensors ---
+    // The status light is NOT here: see StatusLight (owned and driven by RobotVision).
     public IMU imu = null;
 
     /**
      * Initializes all hardware devices using the standard REV Hub configuration names.
      * frontLeftDrive/frontRightDrive/backLeftDrive/backRightDrive/pollenShooter/nectarShooter
      * are required and will throw if missing from the configuration. feederMotor, nectarFeederServo,
-     * statusLight, and imu are optional (left null if not found/configured) so calling code
+     * and imu are optional (left null if not found/configured) so calling code
      * should null-check them before use.
      */
     public void init(HardwareMap hardwareMap) {
@@ -116,12 +112,6 @@ public class RobotHardware {
         nectarShooter   = hardwareMap.get(DcMotor.class, "nectarShooter");
 
         // Optional devices
-        try {
-            statusLight = hardwareMap.get(Servo.class, "statusLight");
-        } catch (Exception e) {
-            statusLight = null;
-        }
-
         try {
             nectarFeederServo = hardwareMap.get(Servo.class, "feederServo");
         } catch (Exception e) {
@@ -506,7 +496,6 @@ public class RobotHardware {
     public boolean isNectarGatePresent()  { return nectarFeederServo != null; }
     public boolean isPollenGatePresent()  { return pollenFeederServo != null; }
     public boolean isRampPresent()        { return rampServo != null; }
-    public boolean isStatusLightPresent() { return statusLight != null; }
 
     // nectarFeederServo is a ranged (positional) servo spanning FEEDER_SERVO_FULL_RANGE_DEGREES degrees
     // of physical rotation across its full position range (0.0 = 0 degrees, 1.0 = full range).
@@ -769,37 +758,4 @@ public class RobotHardware {
 
     public void startNectarShooter() { setTargetNectarShooterRPM(DEFAULT_NECTAR_SHOOTER_RPM); }
     public void stopNectarShooter()  { setTargetNectarShooterRPM(0.0); }
-
-    // --- Status Light (goBilda SKU: 3118-0808-0002 on Servo Port 1, "statusLight") ---
-    // Full Range Servo config PWM pulse width positions:
-    // 0.999 = Solid White
-    // 0.500 = Green
-    // 0.278 = Red
-    public static final double STATUS_LIGHT_WHITE = 0.999;
-    public static final double STATUS_LIGHT_GREEN = 0.500;
-    public static final double STATUS_LIGHT_RED   = 0.278;
-
-    public void setStatusLightColor(double position) {
-        statusLightPosition = position;
-        if (statusLight != null) {
-            statusLight.setPosition(position);
-        }
-    }
-
-    /** Last-commanded status light PWM position, or NaN if never set. */
-    public double getStatusLightPosition() {
-        return statusLightPosition;
-    }
-
-    public void setStatusLightWhite() {
-        setStatusLightColor(STATUS_LIGHT_WHITE);
-    }
-
-    public void setStatusLightGreen() {
-        setStatusLightColor(STATUS_LIGHT_GREEN);
-    }
-
-    public void setStatusLightRed() {
-        setStatusLightColor(STATUS_LIGHT_RED);
-    }
 }

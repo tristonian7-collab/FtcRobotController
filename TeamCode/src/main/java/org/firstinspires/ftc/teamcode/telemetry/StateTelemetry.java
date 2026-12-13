@@ -43,8 +43,7 @@ public class StateTelemetry implements TelemetryView {
                 robot.getFrontLeftPower(), robot.getFrontRightPower());
         telemetry.addData("Drive BL/BR", "%+.2f | %+.2f",
                 robot.getBackLeftPower(), robot.getBackRightPower());
-        telemetry.addData("Status Light", robot.isStatusLightPresent()
-                ? describeLight(robot.getStatusLightPosition()) : "NOT FOUND");
+        // Status light is shown on the VISION view (RobotVision owns it).
     }
 
     private static boolean near(double a, double b) {
@@ -84,15 +83,5 @@ public class StateTelemetry implements TelemetryView {
     /** e.g. "ON (1.00)" / "OFF (0.00)". */
     private static String describeIntake(double power) {
         return String.format(Locale.US, "%s (%.2f)", Math.abs(power) > 1e-3 ? "ON" : "OFF", power);
-    }
-
-    private static String describeLight(double position) {
-        if (Double.isNaN(position)) return "not set";
-        String label;
-        if (near(position, RobotHardware.STATUS_LIGHT_GREEN)) label = "GREEN";
-        else if (near(position, RobotHardware.STATUS_LIGHT_RED)) label = "RED";
-        else if (near(position, RobotHardware.STATUS_LIGHT_WHITE)) label = "WHITE";
-        else label = "custom";
-        return String.format(Locale.US, "%s (%.3f)", label, position);
     }
 }

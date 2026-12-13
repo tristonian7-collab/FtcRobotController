@@ -78,6 +78,7 @@ public class SecondaryBlue extends LinearOpMode {
         robot.init(hardwareMap);
         robot.attach(this);
         vision.init(hardwareMap, /* enableLiveView = */ true);
+        vision.setAlliance(TARGET_ALLIANCE); // status light shows it during INIT
 
         ui = new RobotTelemetry(telemetry, gamepad1, robot, vision);
         log = ui.commands();
@@ -102,6 +103,8 @@ public class SecondaryBlue extends LinearOpMode {
             tick();
             idle();
         }
+
+        vision.start(); // locks the alliance; light switches to the RUN rules
 
         if (opModeIsActive()) {
             ui.setHeader("secondaryblue: RUNNING");

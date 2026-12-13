@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.telemetry;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.hardware.RobotVision;
+import org.firstinspires.ftc.teamcode.hardware.StatusLight;
 import org.firstinspires.ftc.vision.VisionPortal;
 
 import java.util.Locale;
@@ -35,6 +36,9 @@ public class VisionTelemetry implements TelemetryView {
 
     @Override
     public void render(Telemetry telemetry) {
+        if (vision != null) {
+            telemetry.addData("Light", describeLight());
+        }
         if (vision == null || !vision.isCameraAvailable()) {
             telemetry.addData("Hive", "--");
             telemetry.addData("Spot", "--");
@@ -65,6 +69,26 @@ public class VisionTelemetry implements TelemetryView {
 
         VisionPortal.CameraState state = vision.getCameraState();
         telemetry.addData("Camera", state != null ? state.toString() : "NOT CONFIGURED");
+    }
+
+    private String describeLight() {
+        if (!vision.isStatusLightPresent()) {
+            return "NOT FOUND (config \"statusLight\")";
+        }
+        StatusLight.Color color = vision.getStatusLightColor();
+        String reason;
+        if (!vision.isStarted()) {
+            reason = "INIT, alliance " + vision.getAlliance();
+        } else if (vision.isInShootingPosition()) {
+            reason = "in shooting position " + vision.getShootingSpot().tile;
+        } else if (color == StatusLight.Color.ORANGE) {
+            reason = "positioning";
+        } else if (vision.isFullAllianceGroupSeen()) {
+            reason = "full " + vision.getAlliance() + " group in view";
+        } else {
+            reason = "no full " + vision.getAlliance() + " group (4 tags)";
+        }
+        return (color != null ? color.name() : "--") + " - " + reason;
     }
 
     private String describeHeading() {

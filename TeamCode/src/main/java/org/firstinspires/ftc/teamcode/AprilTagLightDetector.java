@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.util.Range;
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
+import org.firstinspires.ftc.teamcode.hardware.StatusLight;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
@@ -23,14 +24,16 @@ public class AprilTagLightDetector extends LinearOpMode {
     private AprilTagProcessor aprilTag = null;
 
     // --- Light PWM Control Members ---
-    private double lightPwm = RobotHardware.STATUS_LIGHT_WHITE;
+    private final StatusLight light = new StatusLight();
+    private double lightPwm = StatusLight.Color.WHITE.position;
     private boolean manualOverride = false;
 
     @Override
     public void runOpMode() {
         // Initialize hardware devices (status light, etc.) using the shared hardware map
         robot.init(hardwareMap);
-        robot.setStatusLightWhite(); // Default status light to white
+        light.init(hardwareMap);
+        light.set(StatusLight.Color.WHITE); // Default status light to white
 
         // Initialize Vision (try-catch since camera may not be mounted/configured yet)
         try {
@@ -97,14 +100,14 @@ public class AprilTagLightDetector extends LinearOpMode {
             // Determine light color / PWM signal based on manual override or AprilTag detection
             if (!manualOverride) {
                 if (tagFound) {
-                    lightPwm = RobotHardware.STATUS_LIGHT_GREEN;
+                    lightPwm = StatusLight.Color.GREEN.position;
                 } else {
-                    lightPwm = RobotHardware.STATUS_LIGHT_RED;
+                    lightPwm = StatusLight.Color.RED.position;
                 }
             }
 
             // Send PWM signal to the status light servo port
-            robot.setStatusLightColor(lightPwm);
+            light.setRawPosition(lightPwm);
 
             // Output Light PWM telemetry and status
             telemetry.addData("Light PWM Signal", "%.3f", lightPwm);
