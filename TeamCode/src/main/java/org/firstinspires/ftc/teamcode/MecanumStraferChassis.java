@@ -22,7 +22,8 @@ import java.util.Locale;
  *   <li>R2 (analog): nectar gate, CLOSED at rest to OPEN at full press.</li>
  *   <li>L2 (analog): pollen feeder, RESTING at rest to PRESSED at full press.</li>
  *   <li>Circle (press): toggle ramp STOWED / DEPLOYED.</li>
- *   <li>X / Cross (press): toggle flower servo 0 &lt;-&gt; 110 degrees.</li>
+ *   <li>X / Cross (press): toggle flower servo 0 &lt;-&gt; 110 degrees. While open, both
+ *       shooters run at 20% of their target speed.</li>
  *   <li>Home / PS / guide (press, INIT only): switch alliance RED &lt;-&gt; BLUE. Starts RED.
  *       Locked once PLAY is pressed.</li>
  *   <li>Square (hold): position. While held and a full 4-tag group of our alliance is in view,
@@ -277,8 +278,10 @@ public class MecanumStraferChassis extends LinearOpMode {
                 robot.closeFlower();
             }
 
-            robot.setTargetPollenShooterRPM(robot.getPollenShooterRPMSetting());
-            robot.setTargetNectarShooterRPM(robot.getNectarShooterRPMSetting());
+            // 7. Shooters: run at their settings; scaled down while the flower is open.
+            double shooterScale = flowerOpen ? RobotHardware.FLOWER_OPEN_SHOOTER_SPEED_FACTOR : 1.0;
+            robot.setTargetPollenShooterRPM(robot.getPollenShooterRPMSetting() * shooterScale);
+            robot.setTargetNectarShooterRPM(robot.getNectarShooterRPMSetting() * shooterScale);
 
             ui.update();
         }

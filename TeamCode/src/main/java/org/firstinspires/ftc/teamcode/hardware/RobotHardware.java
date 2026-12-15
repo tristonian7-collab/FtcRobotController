@@ -95,13 +95,12 @@ public class RobotHardware {
     public static final String FLOWER_SERVO_NAME = "flowerServo";
     /** Start position = 0 degrees (servo position 0.0, one end of its travel). */
     public static final double FLOWER_SERVO_START_POSITION = 0.0;
-    /**
-     * TODO(user): the flower servo's full travel in degrees (position 0.0 -> 1.0). Assumed the
-     * same 300 deg servo as the ramp; use 270 for a REV Smart Servo.
-     */
+    /** The flower servo's full travel in degrees (position 0.0 -> 1.0): a 300 deg servo. */
     public static final double FLOWER_SERVO_FULL_RANGE_DEGREES = 300.0;
-    /** Angle the flower servo moves to while TeleOp X (cross) is held. */
+    /** Angle the flower servo moves to when TeleOp X (cross) toggles it open. */
     public static final double FLOWER_SERVO_OPEN_DEGREES = 110.0;
+    /** While the flower is open, TeleOp runs both shooters at this fraction of their setting. */
+    public static final double FLOWER_OPEN_SHOOTER_SPEED_FACTOR = 0.2;
     public Servo   flowerServo = null;
 
 
@@ -202,11 +201,6 @@ public class RobotHardware {
         nectarShooterTicksPerRev = pollenShooterTicksPerRev;
     }
 
-    /**
-     * Maps the flower servo and moves it to 0 degrees ({@link #FLOWER_SERVO_START_POSITION}).
-     * Static so OpModes that don't use RobotHardware can call it too. Returns null (and does
-     * nothing) if "flowerServo" is not in the configuration.
-     */
     /** Moves the flower servo to {@code degrees} from its 0-degree start, clamped to its range. */
     public void setFlowerDegrees(double degrees) {
         if (flowerServo != null) {
@@ -218,6 +212,11 @@ public class RobotHardware {
     public void openFlower()  { setFlowerDegrees(FLOWER_SERVO_OPEN_DEGREES); }
     public void closeFlower() { setFlowerDegrees(0.0); }
 
+    /**
+     * Maps the flower servo and moves it to 0 degrees ({@link #FLOWER_SERVO_START_POSITION}).
+     * Static so OpModes that don't use RobotHardware can call it too. Returns null (and does
+     * nothing) if "flowerServo" is not in the configuration.
+     */
     public static Servo initFlowerServo(HardwareMap hardwareMap) {
         try {
             Servo servo = hardwareMap.get(Servo.class, FLOWER_SERVO_NAME);
