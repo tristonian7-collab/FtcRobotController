@@ -66,8 +66,7 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
 |---|---|---|---|
 | MecanumStraferChassis | `MecanumStraferChassis` | TeleOp | Main driving OpMode (controls below). |
 | primaryshooterauto | `PrimaryShooterAuto` | Auto | Feeder/gate shooting sequence; wheels currently disabled for testing. |
-| secondaryred | `SecondaryParking` | Auto | (Formerly `secondaryparking`.) Spins up the pollen shooter and watches for a RED alliance AprilTag (IDs 30-37; blue tags are ignored) for up to 10 s. If one is seen it fires (about 3 s), then always parks: 60 cm backward, then 180 cm left, then a final 30 cm to the real-right. The intake runs for the whole run. |
-| secondaryblue | `SecondaryBlue` | Auto | Same as `secondaryred`, but only reacts to BLUE alliance AprilTags (IDs 38-45; red tags are ignored). Same path. |
+| secondaryparking | `SecondaryParking` | Auto | (Replaces `secondaryred` and `secondaryblue`.) Alliance is picked in INIT: starts RED, Home switches RED <-> BLUE, shown on the status light, locked at PLAY. Spins up the pollen shooter and watches for an AprilTag of that alliance (red 30-37 / blue 38-45; the other alliance's tags are ignored) for up to 10 s. If one is seen it fires (about 3 s), then always parks: 60 cm backward, then 180 cm left, then a final 30 cm to the real-right. Same path for both alliances. The intake runs for the whole run. |
 | AprilTag Auto Firing | `AprilTagAutonomous` | Auto | Tracks an AprilTag and fires. |
 | AprilTag Light Detector | `AprilTagLightDetector` | TeleOp | Vision diagnostic. |
 | AprilTag Distance Test | `DistanceTest` | TeleOp | Reads tag range for calibration. |
@@ -84,8 +83,8 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
 * L2 (analog): pollen feeder, resting at rest to pressed at full press.
 * Circle (press): toggle the ramp stowed / deployed.
 * Home / PS button (press, INIT only): switch alliance RED <-> BLUE (starts RED). Shown in the
-  header line and on the status light. Locked once PLAY is pressed. The primary autos use the
-  same Home toggle; the secondary autos use their fixed `TARGET_ALLIANCE`.
+  header line and on the status light. Locked once PLAY is pressed. The primary autos and
+  `secondaryparking` use the same Home toggle.
 * Square (hold): position. While held and a full 4-tag group of our alliance (red 30-37,
   blue 38-45) is in view, drive to the closest logged shooting spot (`ShotSpots`, picked once per
   hold). los drives forward/back, brg turns, yaw strafes; each axis stops inside its tolerance

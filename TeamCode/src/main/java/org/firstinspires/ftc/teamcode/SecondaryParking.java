@@ -10,19 +10,26 @@ import org.firstinspires.ftc.teamcode.telemetry.CommandLog;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 
 /**
- * Autonomous OpMode named "secondaryred" (formerly "secondaryparking").
+ * Autonomous OpMode named "secondaryparking" (replaces the old "secondaryred" and
+ * "secondaryblue").
+ * <p>
+ * ALLIANCE: selected during INIT, same as MecanumStraferChassis. Starts RED; Home / PS / guide
+ * (press) switches RED &lt;-&gt; BLUE. The status light shows the selected alliance color during
+ * INIT. Locked once PLAY is pressed. The path is the same for both alliances.
+ * <p>
  * Logic:
  * 1. Ramp UP (stowed) during INIT. On PLAY, spin up the pollen shooter flywheel (gate stays closed,
- *    nothing fires) and watch for a RED alliance AprilTag ("code") for up to
+ *    nothing fires) and watch for an AprilTag ("code") of the selected alliance for up to
  *    APRILTAG_WAIT_SECONDS.
- * 2. If a RED code is seen in that window (RED SCORING / RED AUDIENCE group, or a single tag
- *    with ID 30-37). BLUE tags (38-45) and non-BioBuzz tags are ignored:
+ * 2. If a code of our alliance is seen in that window (RED: RED SCORING / RED AUDIENCE group or a
+ *    single tag 30-37; BLUE: BLUE AUDIENCE / BLUE SCORING group or a single tag 38-45). The other
+ *    alliance's tags and non-BioBuzz tags are ignored:
  *    a. Shoot (via the POLLEN gate; the nectar gate stays closed).
  *    b. Backward half a tile, lower the ramp, left half a tile, forward half a tile.
  *    c. Square against the wall (see squareAgainstWall), then run the intake for
  *       INTAKE_COLLECT_SECONDS to collect pollen.
  *    d. Raise the ramp and go straight to parking (no return trip, no second shot).
- * 3. If no red code is seen (including if the webcam isn't mounted/configured), skip all of the
+ * 3. If no code of our alliance is seen (including if the webcam isn't mounted/configured), skip all of the
  *    above.
  * 4. Either way, park on the same spot - left (183cm from the start, or 153cm after the
  *    pickup, which already moved half a tile that way), then 61cm backward. The ramp is up by
@@ -43,12 +50,12 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * distance lives in a local variable declared right next to the movement that uses it, so the
  * path can be read (and tuned) top-to-bottom in one place.
  */
-@Autonomous(name = "secondaryred", group = "StarterBot")
+@Autonomous(name = "secondaryparking", group = "StarterBot")
 public class SecondaryParking extends LinearOpMode {
 
     // --- Adjustable Constants ---
-    // Only tags from this alliance trigger the shot; all others are ignored.
-    public static final RobotVision.Alliance TARGET_ALLIANCE = RobotVision.Alliance.RED;
+    // Alliance at the start of INIT (Home switches it; see ALLIANCE above).
+    public static final RobotVision.Alliance DEFAULT_ALLIANCE = RobotVision.Alliance.RED;
 
     // How long to watch for a code before giving up and just parking.
     public static final double APRILTAG_WAIT_SECONDS = 10.0;
@@ -77,12 +84,12 @@ public class SecondaryParking extends LinearOpMode {
         robot.init(hardwareMap);
         robot.attach(this);
         vision.init(hardwareMap, /* enableLiveView = */ true);
-        vision.setAlliance(TARGET_ALLIANCE); // status light shows it during INIT
+        vision.setAlliance(DEFAULT_ALLIANCE); // status light shows it during INIT
 
         ui = new RobotTelemetry(telemetry, gamepad1, robot, vision);
         log = ui.commands();
         robot.setLoopHook(this::tick);
-        ui.setHeader("secondaryred: INIT");
+        ui.setHeader("secondaryparking: INIT | Team: %s (Home to switch)", vision.getAlliance());
 
         // GATE RULE: Autonomous only shoots through the POLLEN gate; the nectar gate is
         // TeleOp-only and stays closed for the whole run.
@@ -98,15 +105,28 @@ public class SecondaryParking extends LinearOpMode {
         }
 
         // INIT loop: keep telemetry live and the D-pad view toggle responsive before PLAY.
+        // Home (guide/PS) toggles the alliance RED <-> BLUE (status light shows it).
+        boolean lastHome = false;
         while (!isStarted() && !isStopRequested()) {
+            boolean home = gamepad1.guide;
+            if (home && !lastHome) {
+                vision.toggleAlliance();
+                log.add("Alliance -> %s", vision.getAlliance());
+            }
+            lastHome = home;
+            ui.setHeader("secondaryparking: INIT | Team: %s (Home to switch)",
+                    vision.getAlliance());
             tick();
             idle();
         }
 
         vision.start(); // locks the alliance; light switches to the RUN rules
+        // Only tags from the selected alliance trigger the shot; all others are ignored.
+        final RobotVision.Alliance targetAlliance = vision.getAlliance();
+        log.add("Alliance locked: %s", targetAlliance);
 
         if (opModeIsActive()) {
-            ui.setHeader("secondaryred: RUNNING");
+            ui.setHeader("secondaryparking: RUNNING | Team: %s", targetAlliance);
 
             // INTAKE RULE: intake stays on for the whole run (stopped only at the very end).
             log.add("Intake on (whole run)");
@@ -115,27 +135,27 @@ public class SecondaryParking extends LinearOpMode {
             log.add("Pollen shooter spin-up");
             robot.startPollenShooter();
 
-            log.add("Watching for %s code (%.0fs)", TARGET_ALLIANCE, APRILTAG_WAIT_SECONDS);
+            log.add("Watching for %s code (%.0fs)", targetAlliance, APRILTAG_WAIT_SECONDS);
             boolean codeSeen = false;
             ElapsedTime tagTimer = new ElapsedTime();
             while (opModeIsActive() && tagTimer.seconds() < APRILTAG_WAIT_SECONDS) {
-                ui.setHeader("secondaryred: watching for %s code %.1f / %.0fs",
-                        TARGET_ALLIANCE, tagTimer.seconds(), APRILTAG_WAIT_SECONDS);
+                ui.setHeader("secondaryparking: watching for %s code %.1f / %.0fs",
+                        targetAlliance, tagTimer.seconds(), APRILTAG_WAIT_SECONDS);
                 tick();
-                // Only RED tags count (IDs 30-37); blue and unknown tags are ignored.
-                if (vision.isAllianceSeen(TARGET_ALLIANCE)) {
+                // Only our alliance's tags count; the other alliance's and unknown tags are ignored.
+                if (vision.isAllianceSeen(targetAlliance)) {
                     codeSeen = true;
                     break;
                 }
                 idle();
             }
 
-            // Red April tag code seen,
+            // Our alliance's April tag code seen,
             if (codeSeen) {
                 // --- Shot 1 ---
-                log.add("%s code SEEN: %s - firing", TARGET_ALLIANCE,
-                        describe(vision.getClosest(TARGET_ALLIANCE)));
-                ui.setHeader("secondaryred: code seen - firing");
+                log.add("%s code SEEN: %s - firing", targetAlliance,
+                        describe(vision.getClosest(targetAlliance)));
+                ui.setHeader("secondaryparking: code seen - firing");
                 firePollenShooter();
 
                 // --- Pickup maneuver (half a 24in / ~61cm TILE per leg) ---
@@ -171,7 +191,7 @@ public class SecondaryParking extends LinearOpMode {
                 robot.stowRamp();
                 pause(250);
             } else {
-                log.add("%s code NOT seen in %.0fs - skip shot", TARGET_ALLIANCE,
+                log.add("%s code NOT seen in %.0fs - skip shot", targetAlliance,
                         APRILTAG_WAIT_SECONDS);
             }
 
@@ -181,7 +201,7 @@ public class SecondaryParking extends LinearOpMode {
             log.add("Pollen feeder resting");
             robot.releasePollenFeeder();
 
-            ui.setHeader("secondaryred: parking");
+            ui.setHeader("secondaryparking: parking");
             // Physical park (RobotHardware calls are reversed), measured from the starting
             // position. After the pickup the robot is already 60cm to the real-right of the start,
             // so it only needs the remaining distance.
@@ -225,7 +245,7 @@ public class SecondaryParking extends LinearOpMode {
             robot.stopIntake();
 
             log.add("Done");
-            ui.setHeader("secondaryred: done");
+            ui.setHeader("secondaryparking: done");
             pause(500);
         }
 
@@ -253,7 +273,7 @@ public class SecondaryParking extends LinearOpMode {
         while (opModeIsActive() && fireTimer.seconds() < SHOOT_DURATION_SECONDS) {
             robot.startIntake();
             robot.startPollenShooter();
-            ui.setHeader("secondaryred: firing %.1f / %.1fs", fireTimer.seconds(), SHOOT_DURATION_SECONDS);
+            ui.setHeader("secondaryparking: firing %.1f / %.1fs", fireTimer.seconds(), SHOOT_DURATION_SECONDS);
             tick();
             idle();
         }
