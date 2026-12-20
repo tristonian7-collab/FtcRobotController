@@ -24,7 +24,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
  * of mapping hardware manually.
  * <p>
  * This class only actuates hardware and exposes getters. It deliberately has no telemetry or
- * logging code: the STATE view in {@code teamcode.telemetry.StateTelemetry} reads the getters
+ * logging code: the STATE view in {@code teamcode.telemetry.StateView} reads the getters
  * below, and OpModes write their own command-log lines.
  */
 public class RobotHardware {

@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.hardware.RobotVision;
-import org.firstinspires.ftc.teamcode.telemetry.CommandLog;
+import org.firstinspires.ftc.teamcode.telemetry.CommandView;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 
 /**
@@ -77,7 +77,7 @@ public class SecondaryParking extends LinearOpMode {
     private final RobotHardware robot = new RobotHardware();
     private final RobotVision vision = new RobotVision();
     private RobotTelemetry ui;
-    private CommandLog log;
+    private CommandView log;
 
     @Override
     public void runOpMode() {

@@ -6,13 +6,13 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import java.util.Locale;
 
 /** STATE view: formats {@link RobotHardware} getters. The only place robot state is formatted. */
-public class StateTelemetry implements TelemetryView {
+public class StateView implements TelemetryView {
 
     private static final double POSITION_EPSILON = 0.005;
 
     private final RobotHardware robot;
 
-    public StateTelemetry(RobotHardware robot) {
+    public StateView(RobotHardware robot) {
         this.robot = robot;
     }
 

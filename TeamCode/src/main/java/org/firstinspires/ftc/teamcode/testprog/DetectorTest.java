@@ -4,9 +4,8 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.MecanumStraferChassis;
 import org.firstinspires.ftc.teamcode.hardware.FieldLocator;
+import org.firstinspires.ftc.teamcode.telemetry.OdometerView;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
-import org.firstinspires.ftc.teamcode.telemetry.TileTelemetry;
-import org.firstinspires.ftc.teamcode.telemetry.VisionTelemetry;
 
 /**
  * "detectortest": exactly {@link MecanumStraferChassis} (same controls, positioning, light and
@@ -17,8 +16,8 @@ import org.firstinspires.ftc.teamcode.telemetry.VisionTelemetry;
  * <ul>
  *   <li>Header line (every view): "| Tile A1". "(start, odometry not ready)" while the Pinpoint
  *       calibrates; "(off field?)" / "(under hive?)" flag odometry drift or a setup error.</li>
- *   <li>VISION view: the normal vision lines, then Tile / Field (x, y, facing) / Odo (raw
- *       Pinpoint reading) / IMU heading.</li>
+ *   <li>ODOMETER view (view 3): Tile / Field (x, y, facing) / Odo (raw Pinpoint reading) /
+ *       IMU heading.</li>
  * </ul>
  * Start: place the robot in the middle of {@link #START_TILE} (C1 = x 152.4, y 30.5), front facing
  * the audience wall (its right side points at column A), and keep it still during INIT (the
@@ -37,13 +36,8 @@ public class DetectorTest extends MecanumStraferChassis {
     @Override
     protected void onUiReady(RobotTelemetry ui) {
         locator.setStart(START_TILE, START_FACING_DEG);
-        VisionTelemetry visionView = new VisionTelemetry(vision, robot);
-        TileTelemetry tileView = new TileTelemetry(locator, robot);
-        ui.bind(RobotTelemetry.Mode.VISION, telemetry -> {
-            visionView.render(telemetry);
-            tileView.render(telemetry);
-        });
-        ui.setMode(RobotTelemetry.Mode.VISION);
+        ui.bind(RobotTelemetry.Mode.ODOMETER, new OdometerView(locator, robot));
+        ui.setMode(RobotTelemetry.Mode.ODOMETER);
     }
 
     @Override
@@ -54,6 +48,6 @@ public class DetectorTest extends MecanumStraferChassis {
 
     @Override
     protected String headerExtra() {
-        return " | Tile " + TileTelemetry.describeTile(locator);
+        return " | Tile " + OdometerView.describeTile(locator);
     }
 }

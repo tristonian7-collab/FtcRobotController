@@ -23,13 +23,13 @@ import java.util.Locale;
  * plus a sanity check: pitch should stay roughly constant on a flat floor (a jump means a bad
  * pose solve), and the IMU heading as a backup.
  */
-public class VisionTelemetry implements TelemetryView {
+public class VisionView implements TelemetryView {
 
     private final RobotVision vision;
     private final RobotHardware robot;
 
     /** vision may be null for an OpMode with no camera; robot may be null (no IMU heading). */
-    public VisionTelemetry(RobotVision vision, RobotHardware robot) {
+    public VisionView(RobotVision vision, RobotHardware robot) {
         this.vision = vision;
         this.robot = robot;
     }

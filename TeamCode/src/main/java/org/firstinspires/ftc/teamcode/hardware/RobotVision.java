@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
  * {@link AprilTagProcessor} and interprets detections ("QR codes" on the Driver Hub) into plain
  * values - seen / not seen, code number, alliance, distance and angle to the hive.
  * <p>
- * Does not import Telemetry; {@code teamcode.telemetry.VisionTelemetry} renders it.
+ * Does not import Telemetry; {@code teamcode.telemetry.VisionView} renders it.
  * <p>
  * The SDK's default tag library is kept deliberately (no {@code setTagLibrary}) because that is
  * what enables the BioBuzz multi-tag cluster solve.

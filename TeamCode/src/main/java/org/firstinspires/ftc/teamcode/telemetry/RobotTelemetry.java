@@ -15,18 +15,21 @@ import java.util.Map;
  * {@code telemetry.update()} call. OpModes call {@link #update()} every loop instead of
  * touching telemetry directly.
  * <p>
- * D-pad Right cycles forward STATE -> COMMANDS -> CONTROLLER -> VISION -> STATE;
+ * D-pad Right cycles forward STATE -> VISION -> ODOMETER -> STATE;
  * D-pad Left cycles backward. (R1 is reserved for the intake in TeleOp.)
+ * <p>
+ * The {@link CommandView} still records commands (see {@link #commands()}) but is not shown as a
+ * view; {@link ControllerView} is not wired in. Bind either back with {@link #bind} if needed.
  */
 public class RobotTelemetry {
 
-    public enum Mode { STATE, COMMANDS, CONTROLLER, VISION }
+    public enum Mode { STATE, VISION, ODOMETER }
 
     private static final Mode[] MODES = Mode.values();
 
     private final Telemetry telemetry;
     private final Gamepad gamepad;
-    private final CommandLog commandLog = new CommandLog();
+    private final CommandView commandLog = new CommandView();
     private final Map<Mode, TelemetryView> views = new EnumMap<>(Mode.class);
 
     private Mode mode = Mode.STATE;
@@ -34,25 +37,25 @@ public class RobotTelemetry {
     private boolean lastDpadLeft = false;
     private String header = null;
 
-    /** Builds and wires all four views in one call. robot and vision may be null. */
+    /** Builds and wires all views in one call. robot and vision may be null. */
     public RobotTelemetry(Telemetry telemetry, Gamepad gamepad,
                           RobotHardware robot, RobotVision vision) {
         this.telemetry = telemetry;
         this.gamepad = gamepad;
         if (robot != null) {
-            views.put(Mode.STATE, new StateTelemetry(robot));
-        }
-        views.put(Mode.COMMANDS, commandLog);
-        if (gamepad != null) {
-            views.put(Mode.CONTROLLER, new ControllerView(gamepad));
+            views.put(Mode.STATE, new StateView(robot));
         }
         if (vision != null) {
-            views.put(Mode.VISION, new VisionTelemetry(vision, robot));
+            views.put(Mode.VISION, new VisionView(vision, robot));
+        }
+        if (robot != null) {
+            // No start tile by default: raw odometry only. OpModes with a FieldLocator bind their own.
+            views.put(Mode.ODOMETER, new OdometerView(null, robot));
         }
     }
 
-    /** The command log backing the COMMANDS view. */
-    public CommandLog commands() {
+    /** The command log (still recorded, not currently shown as a view). */
+    public CommandView commands() {
         return commandLog;
     }
 

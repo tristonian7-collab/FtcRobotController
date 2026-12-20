@@ -9,7 +9,7 @@ import java.util.Iterator;
 import java.util.Locale;
 
 /** COMMANDS view: a fixed-capacity rolling log of the last executed commands, newest first. */
-public class CommandLog implements TelemetryView {
+public class CommandView implements TelemetryView {
 
     public static final int MAX_ENTRIES = 10;
 

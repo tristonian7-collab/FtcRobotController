@@ -6,7 +6,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.hardware.RobotVision;
 import org.firstinspires.ftc.teamcode.hardware.ShotSpots;
-import org.firstinspires.ftc.teamcode.telemetry.CommandLog;
+import org.firstinspires.ftc.teamcode.telemetry.CommandView;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 
 import java.util.Locale;
@@ -59,7 +59,7 @@ public class MecanumStraferChassis extends LinearOpMode {
         vision.init(hardwareMap, /* enableLiveView = */ true);
 
         RobotTelemetry ui = new RobotTelemetry(telemetry, gamepad1, robot, vision);
-        CommandLog log = ui.commands();
+        CommandView log = ui.commands();
         onUiReady(ui);
 
         robot.closeNectarGate();

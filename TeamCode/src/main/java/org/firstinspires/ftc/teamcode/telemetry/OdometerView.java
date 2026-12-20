@@ -7,28 +7,41 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import java.util.Locale;
 
 /**
- * Field-locating lines for DetectorTest (odometry only): which tile the robot is on, its field
- * position (A1 outer corner = 0,0), and the raw odometry behind it.
+ * ODOMETER view (odometry only, no camera): which tile the robot is on, its field position
+ * (A1 outer corner = 0,0), and the raw odometry behind it.
+ * <p>
+ * Tile / Field need a {@link FieldLocator} with a start tile (see DetectorTest). Without one
+ * (locator == null) they show "--", and this view polls the Pinpoint itself so the raw Odo line
+ * stays live in OpModes that never call {@code robot.updateOdometry()}.
  */
-public class TileTelemetry implements TelemetryView {
+public class OdometerView implements TelemetryView {
 
     private final FieldLocator locator;
     private final RobotHardware robot;
 
-    /** robot may be null (no Odo / IMU readout). */
-    public TileTelemetry(FieldLocator locator, RobotHardware robot) {
+    /** locator may be null (no start tile: raw odometry only); robot may be null. */
+    public OdometerView(FieldLocator locator, RobotHardware robot) {
         this.locator = locator;
         this.robot = robot;
     }
 
     @Override
     public void render(Telemetry telemetry) {
-        telemetry.addData("Tile", describeTile(locator));
-        if (Double.isNaN(locator.getXCm())) {
+        if (locator == null) {
+            // Nobody else updates the odometry in this OpMode; only polled while this view is shown.
+            if (robot != null) {
+                robot.updateOdometry();
+            }
+            telemetry.addData("Tile", "-- (no start tile set)");
             telemetry.addData("Field", "--");
         } else {
-            telemetry.addData("Field", "x %.0f | y %.0f cm | facing %+.0f deg",
-                    locator.getXCm(), locator.getYCm(), locator.getFacingDeg());
+            telemetry.addData("Tile", describeTile(locator));
+            if (Double.isNaN(locator.getXCm())) {
+                telemetry.addData("Field", "--");
+            } else {
+                telemetry.addData("Field", "x %.0f | y %.0f cm | facing %+.0f deg",
+                        locator.getXCm(), locator.getYCm(), locator.getFacingDeg());
+            }
         }
         telemetry.addData("Odo", describeOdometry());
         double heading = robot != null ? robot.getHeadingDeg() : Double.NaN;
