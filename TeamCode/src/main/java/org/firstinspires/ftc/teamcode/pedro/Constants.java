@@ -47,8 +47,8 @@ public final class Constants {
     // Odo line. x goes UP -> TeleOp forward == Pinpoint +x -> set DRIVE_SAME_AS_TELEOP = true.
     // x goes DOWN -> keep false (the 180 deg swap above is needed).
     /** true = Pedro drives with RobotHardware's exact wheel names/directions (no 180 deg swap). */
-    // true 2026-12-20: after the Y pod fix, DetectorTest showed TeleOp stick UP -> fwd UP and
-    // stick LEFT -> left UP, and Max Forward Velocity failed "wrong way" with the 180 deg swap.
+    // true 2026-12-20: TeleOp stick UP -> fwd UP, stick LEFT -> left UP (both pods FORWARD), and
+    // Max Forward Velocity failed "wrong way" with the 180 deg swap.
     public static final boolean DRIVE_SAME_AS_TELEOP = true;
 
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
