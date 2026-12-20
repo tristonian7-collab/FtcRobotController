@@ -45,8 +45,8 @@ import java.util.Locale;
 @TeleOp(name = "MecanumStraferChassis", group = "Drive")
 public class MecanumStraferChassis extends LinearOpMode {
 
-    private final RobotHardware robot = new RobotHardware();
-    private final RobotVision vision = new RobotVision();
+    protected final RobotHardware robot = new RobotHardware();
+    protected final RobotVision vision = new RobotVision();
 
     // Speed multiplier (1.0 = 100% full speed capacity)
     private double maxDrivePower = 1.0;
@@ -60,6 +60,7 @@ public class MecanumStraferChassis extends LinearOpMode {
 
         RobotTelemetry ui = new RobotTelemetry(telemetry, gamepad1, robot, vision);
         CommandLog log = ui.commands();
+        onUiReady(ui);
 
         robot.closeNectarGate();
         robot.releasePollenFeeder();
@@ -98,13 +99,14 @@ public class MecanumStraferChassis extends LinearOpMode {
                 log.add("Alliance -> " + vision.getAlliance());
             }
             lastHome = home;
-            ui.setHeader("Chassis INIT | Team: %s (Home to switch)", vision.getAlliance());
-
             robot.closeNectarGate();
             robot.releasePollenFeeder();
             robot.stowRamp();
 
             vision.update();
+            onVisionUpdated();
+            ui.setHeader("Chassis INIT | Team: %s (Home to switch)%s", vision.getAlliance(),
+                    headerExtra());
             ui.update();
         }
 
@@ -153,6 +155,7 @@ public class MecanumStraferChassis extends LinearOpMode {
 
         while (opModeIsActive()) {
             vision.update();
+            onVisionUpdated();
 
             // 1. Joystick inputs (invert left_stick_y: up reads negative)
             double forward = -gamepad1.left_stick_y * maxDrivePower;
@@ -211,7 +214,7 @@ public class MecanumStraferChassis extends LinearOpMode {
                     : positioning ? " | POSITIONING -> " + alignSpot.tile
                     : squareHeld ? " | NO FULL GROUP"
                     : "";
-            ui.setHeader("Chassis RUNNING | Team: %s%s", vision.getAlliance(), status);
+            ui.setHeader("Chassis RUNNING | Team: %s%s%s", vision.getAlliance(), status, headerExtra());
 
             // 2. Intake: R1 held
             boolean intakeOn = gamepad1.right_bumper;
@@ -287,6 +290,21 @@ public class MecanumStraferChassis extends LinearOpMode {
         }
 
         vision.close();
+    }
+
+    // --- Hooks for test OpModes that extend this TeleOp (e.g. DetectorTest). No-ops here. ---
+
+    /** Called once after the telemetry is built, before INIT starts looping. */
+    protected void onUiReady(RobotTelemetry ui) {
+    }
+
+    /** Called every loop (INIT and RUN) right after {@code vision.update()}. */
+    protected void onVisionUpdated() {
+    }
+
+    /** Extra text appended to the header line (INIT and RUN). Start it with " | ". */
+    protected String headerExtra() {
+        return "";
     }
 
     /** Proportional output clipped to [min, max] power; 0 once |error| is within tolerance. */

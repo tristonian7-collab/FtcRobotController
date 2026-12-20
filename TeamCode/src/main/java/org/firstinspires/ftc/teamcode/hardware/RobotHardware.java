@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.hardware;
 
+import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -11,6 +12,7 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
+import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 
 /**
  * Centralizes hardware device mapping, naming, and initialization for the robot so that
@@ -28,8 +30,12 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 public class RobotHardware {
 
     // --- Default Shooter Speed Constants (RPM) ---
+    /** Autonomous pollen speed (startPollenShooter, AprilTagAutonomous, EncoderTest). */
     public static final double DEFAULT_POLLEN_SHOOTER_RPM = 28.4;
-    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 33.0;
+    /** TeleOp pollen speed (starting setting); autos keep DEFAULT_POLLEN_SHOOTER_RPM. */
+    public static final double TELEOP_POLLEN_SHOOTER_RPM = 25.5; // (2026-12-19)
+    /** Nectar speed (only the TeleOps run the nectar shooter). */
+    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 27.0; // (2026-12-19)
 
     // --- Time-based drive calibration (single source of truth, shared by every Autonomous) ---
     public static final double DRIVE_SPEED = 0.5;
@@ -73,8 +79,8 @@ public class RobotHardware {
     public double pollenShooterTicksPerRev;
     public double targetPollenShooterRPM = 0.0;
 
-    // Pollen shooter speed setting (starts at DEFAULT_POLLEN_SHOOTER_RPM and can be adjusted during INIT).
-    private double pollenShooterRPMSetting = DEFAULT_POLLEN_SHOOTER_RPM;
+    // Pollen shooter speed setting used by TeleOp (starts at TELEOP_POLLEN_SHOOTER_RPM).
+    private double pollenShooterRPMSetting = TELEOP_POLLEN_SHOOTER_RPM;
 
     // --- Nectar Shooter (2nd flywheel) ---
     // Closed loop: encoder driven via DcMotorEx velocity control in RPM (RUN_USING_ENCODER).
@@ -107,6 +113,29 @@ public class RobotHardware {
     // --- Sensors ---
     // The status light is NOT here: see StatusLight (owned and driven by RobotVision).
     public IMU imu = null;
+
+    // --- Odometry (goBILDA Pinpoint, I2C bus 1 port 3) ---
+    /** Config name of the Pinpoint Odometry Computer (type "goBILDA Pinpoint Odometry Computer"). */
+    public static final String ODOMETRY_NAME = "odometry pod";
+    /**
+     * TODO(user): pod offsets from the robot's centre, in mm. X pod (the one that rolls when the
+     * robot drives forward): how far LEFT of centre (+left, -right). Y pod (rolls when strafing):
+     * how far FORWARD of centre (+forward, -back). "Forward" = the robot's PHYSICAL front.
+     */
+    public static final double ODOMETRY_X_POD_OFFSET_MM = 0.0;   // TODO(user): sideways position not measured yet
+    public static final double ODOMETRY_Y_POD_OFFSET_MM = -35.0; // 3.5 cm behind centre
+    /** TODO(user): SWINGARM or 4_BAR, whichever goBILDA pods are on the robot. */
+    public static final GoBildaPinpointDriver.GoBildaOdometryPods ODOMETRY_POD_TYPE =
+            GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD;
+    /**
+     * TODO(user): X must count UP when the robot drives physically forward, Y must count UP when
+     * it strafes physically LEFT. Check on the VISION view's Odo line and flip as needed.
+     */
+    public static final GoBildaPinpointDriver.EncoderDirection ODOMETRY_X_DIRECTION =
+            GoBildaPinpointDriver.EncoderDirection.FORWARD;
+    public static final GoBildaPinpointDriver.EncoderDirection ODOMETRY_Y_DIRECTION =
+            GoBildaPinpointDriver.EncoderDirection.FORWARD;
+    public GoBildaPinpointDriver odometry = null;
 
     /**
      * Initializes all hardware devices using the standard REV Hub configuration names.
@@ -159,6 +188,17 @@ public class RobotHardware {
             imu.initialize(new IMU.Parameters(new RevHubOrientationOnRobot(logoDirection, usbDirection)));
         } catch (Exception e) {
             imu = null;
+        }
+
+        // Odometry: optional. Zeroed here, so the robot must be still during INIT (~0.25 s).
+        try {
+            odometry = hardwareMap.get(GoBildaPinpointDriver.class, ODOMETRY_NAME);
+            odometry.setOffsets(ODOMETRY_X_POD_OFFSET_MM, ODOMETRY_Y_POD_OFFSET_MM, DistanceUnit.MM);
+            odometry.setEncoderResolution(ODOMETRY_POD_TYPE);
+            odometry.setEncoderDirections(ODOMETRY_X_DIRECTION, ODOMETRY_Y_DIRECTION);
+            odometry.resetPosAndIMU();
+        } catch (Exception e) {
+            odometry = null;
         }
 
         // Directions (shared across all OpModes)
@@ -800,4 +840,47 @@ public class RobotHardware {
 
     public void startNectarShooter() { setTargetNectarShooterRPM(DEFAULT_NECTAR_SHOOTER_RPM); }
     public void stopNectarShooter()  { setTargetNectarShooterRPM(0.0); }
+
+    // --- Odometry ---
+
+    public boolean isOdometryPresent() {
+        return odometry != null;
+    }
+
+    /** Reads the Pinpoint over I2C. Call once per loop before the getters below. */
+    public void updateOdometry() {
+        if (odometry != null) {
+            try {
+                odometry.update();
+            } catch (Exception e) {
+                // Keep the last reading rather than crash the OpMode.
+            }
+        }
+    }
+
+    /** True once the Pinpoint has calibrated and sees both pods. */
+    public boolean isOdometryReady() {
+        return odometry != null
+                && odometry.getDeviceStatus() == GoBildaPinpointDriver.DeviceStatus.READY;
+    }
+
+    /** Pinpoint status (READY, CALIBRATING, FAULT_...) or null if not configured. */
+    public GoBildaPinpointDriver.DeviceStatus getOdometryStatus() {
+        return odometry != null ? odometry.getDeviceStatus() : null;
+    }
+
+    /** Odometry X (cm, + = physical forward at the last reset); NaN if not configured. */
+    public double getOdometryXCm() {
+        return odometry != null ? odometry.getPosX(DistanceUnit.CM) : Double.NaN;
+    }
+
+    /** Odometry Y (cm, + = physical left at the last reset); NaN if not configured. */
+    public double getOdometryYCm() {
+        return odometry != null ? odometry.getPosY(DistanceUnit.CM) : Double.NaN;
+    }
+
+    /** Odometry heading (deg, CCW +); NaN if not configured. */
+    public double getOdometryHeadingDeg() {
+        return odometry != null ? odometry.getHeading(AngleUnit.DEGREES) : Double.NaN;
+    }
 }

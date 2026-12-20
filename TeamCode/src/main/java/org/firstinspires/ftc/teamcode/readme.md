@@ -18,6 +18,7 @@ Create one instance per OpMode and call `robot.init(hardwareMap)` first. Config 
 | Pollen feeder servo (positional) | `pollenFeederServo` | Optional |
 | Status light (goBilda, servo port 1) | `statusLight` (mapped by `StatusLight`, owned by `RobotVision`) | Optional |
 | IMU | `imu` | Optional |
+| Odometry (goBILDA Pinpoint, I2C bus 1 port 3) | `odometry pod` | Optional (used by `detectortest`) |
 | Webcam | `Webcam 1` (mapped by each vision OpMode, not `RobotHardware`) | Optional |
 
 The pollen shooter is `pollenShooter` in code, but its config name is kept as `shooterMotor` for
