@@ -122,7 +122,7 @@ public class RobotHardware {
      * robot drives forward): how far LEFT of centre (+left, -right). Y pod (rolls when strafing):
      * how far FORWARD of centre (+forward, -back). "Forward" = the robot's PHYSICAL front.
      */
-    public static final double ODOMETRY_X_POD_OFFSET_MM = 0.0;   // TODO(user): sideways position not measured yet
+    public static final double ODOMETRY_X_POD_OFFSET_MM = 0.0;   // on the robot's centre line (also used by pedro.Constants)
     public static final double ODOMETRY_Y_POD_OFFSET_MM = -35.0; // 3.5 cm behind centre
     /** TODO(user): SWINGARM or 4_BAR, whichever goBILDA pods are on the robot. */
     public static final GoBildaPinpointDriver.GoBildaOdometryPods ODOMETRY_POD_TYPE =

@@ -18,4 +18,7 @@ dependencies {
     // Panels (FTControl) laptop dashboard: http://192.168.43.1:8001
     // Used only by teamcode.telemetry.LaptopDashboard (switch: LaptopDashboard.ENABLED).
     implementation 'com.bylazar:fullpanels:1.0.21'
+    // Pedro Pathing 3 (path following on the Pinpoint odometry). See teamcode.pedro.
+    implementation 'com.pedropathing:revhub:3.0.2'
+    implementation 'com.pedropathing:tuning:1.0.3'
 }
