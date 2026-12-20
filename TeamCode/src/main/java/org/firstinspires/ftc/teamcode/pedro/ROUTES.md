@@ -36,6 +36,10 @@ See `RouteExampleAuto`.
 
 ## Tuning (once, and after big robot changes)
 AutoTune web page: http://192.168.43.1:10158 (robot Wi-Fi). Procedures are in `Tuning.java`:
-1. Tests > Odometry, then Localization: x grows driving forward, y grows strafing left, heading grows turning left.
+Already done (2026-12-19): pod type, pod directions and offsets were verified by pushing the robot
+tile by tile with `detectortest`, and Pedro's drivetrain is turned 180 deg in `Constants` so its
+forward is the robot's PHYSICAL front (RobotHardware's forward is the physical back).
+1. Tests > Odometry Test: xPod Good, yPod Good, Heading Good. If BOTH pods say "Flipped", undo the
+   drivetrain remap in `Constants` (don't flip the pods).
 2. Foresight Tuner: paste the generated code into `Constants.foresightConfig()` and set `FORESIGHT_TUNED = true`.
 3. Tests > Line / Curve / Hold.

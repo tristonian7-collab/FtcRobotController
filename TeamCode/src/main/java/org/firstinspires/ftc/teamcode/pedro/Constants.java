@@ -30,19 +30,32 @@ public final class Constants {
 
     private Constants() {}
 
-    // --- Drivetrain: same names and directions as RobotHardware.init() ---
+    // --- Drivetrain, in the robot's PHYSICAL frame (front = the odometry's +x) ---
+    // RobotHardware's "forward" is the robot's physical BACK (see DIRECTION NOTE in the autos),
+    // but the Pinpoint's +x is the physical FRONT (checked tile by tile with DetectorTest). Pedro
+    // needs drive and odometry to agree, so here the drivetrain is turned 180 deg: each Pedro
+    // wheel is the RobotHardware wheel diagonally opposite (front<->back, left<->right), with its
+    // direction inverted. RobotHardware (TeleOp, existing autos) is unchanged.
+    //   Pedro front-left  = backRightDrive  (RobotHardware FORWARD -> REVERSE)
+    //   Pedro front-right = backLeftDrive   (RobotHardware REVERSE -> FORWARD)
+    //   Pedro back-left   = frontRightDrive (RobotHardware FORWARD -> REVERSE)
+    //   Pedro back-right  = frontLeftDrive  (RobotHardware REVERSE -> FORWARD)
+    // If Tests > Odometry Test reports BOTH pods "Flipped", the physical front is the other way:
+    // undo this (use RobotHardware's names/directions) - do NOT flip the pods.
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
-        c.frontLeftName.set("frontLeftDrive");
-        c.frontRightName.set("frontRightDrive");
-        c.backLeftName.set("backLeftDrive");
-        c.backRightName.set("backRightDrive");
+        c.frontLeftName.set("backRightDrive");
+        c.frontRightName.set("backLeftDrive");
+        c.backLeftName.set("frontRightDrive");
+        c.backRightName.set("frontLeftDrive");
         c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
-        c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
         c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);
+        c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
         c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
     });
 
     // --- Odometry: goBILDA Pinpoint, values shared with RobotHardware (single source of truth) ---
+    // Verified 2026-12-19 by pushing the robot tile by tile (DetectorTest): pod type, both pod
+    // directions and offsets are correct. No Pinpoint Tuner needed.
     public static PinpointConfig localizerConfig = new PinpointConfig(c -> {
         c.name.set(RobotHardware.ODOMETRY_NAME);
         c.podType.set(RobotHardware.ODOMETRY_POD_TYPE);
