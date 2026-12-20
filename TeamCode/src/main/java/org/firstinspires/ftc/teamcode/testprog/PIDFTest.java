@@ -9,10 +9,11 @@ import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import org.firstinspires.ftc.teamcode.MecanumStraferChassis;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.hardware.RobotVision;
-import org.firstinspires.ftc.teamcode.hardware.ShotSpots;
 import org.firstinspires.ftc.teamcode.telemetry.CommandView;
 import org.firstinspires.ftc.teamcode.telemetry.LaptopDashboard;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
+import org.firstinspires.ftc.teamcode.targeting.ShotAligner;
+import org.firstinspires.ftc.teamcode.targeting.ShotSpots;
 
 import java.util.Locale;
 
@@ -110,24 +111,10 @@ public class PIDFTest extends LinearOpMode {
         boolean lastRunNectar = false;
         boolean lastRunPollen = false;
 
-        // --- Square (hold): drive to the closest logged shooting spot (see ShotSpots) ---
-        // Same values as MecanumStraferChassis.
-        double alignDriveSign = -1.0;
-        double alignTurnSign = 1.0;
-        double alignStrafeSign = 1.0;
-        double alignDriveKp = 0.012;
-        double alignTurnKp = 0.015;
-        double alignStrafeKp = 0.012;
-        double alignMinPower = 0.08;
-        double alignMaxPower = 0.35;
-        double alignToleranceScale = 0.6;
+        // --- Square (hold): drive to the closest logged shooting spot (shared ShotAligner) ---
+        ShotAligner aligner = new ShotAligner(robot, vision);
         boolean lastPositioning = false;
-        ShotSpots.Spot alignSpot = null; // picked once per Square hold
-
-        int alignContinueMinTags = 3;
-        double alignHoldSeconds = 0.25;
-        RobotVision.SeenCode lastGoodTarget = null;
-        long lastGoodNanos = 0;
+        ShotSpots.Spot loggedSpot = null; // last spot written to the command log
 
         while (opModeIsActive()) {
             vision.update();
@@ -139,41 +126,23 @@ public class PIDFTest extends LinearOpMode {
 
             // 1b. Square held: position on the full alliance group (overrides the sticks).
             boolean squareHeld = gamepad1.square;
-            RobotVision.SeenCode target = null;
+            boolean positioning = false;
             if (squareHeld) {
-                RobotVision.SeenCode seen = lastPositioning
-                        ? vision.getAllianceGroup(alignContinueMinTags)
-                        : vision.getFullAllianceGroup();
-                long now = System.nanoTime();
-                if (seen != null && seen.hasPose) {
-                    lastGoodTarget = seen;
-                    lastGoodNanos = now;
-                    target = seen;
-                } else if (lastPositioning && lastGoodTarget != null
-                        && (now - lastGoodNanos) / 1e9 < alignHoldSeconds) {
-                    target = lastGoodTarget; // brief dropout: coast on the last good target
-                }
+                positioning = aligner.update();
             } else {
-                alignSpot = null; // next hold picks a fresh spot
-                lastGoodTarget = null;
+                aligner.reset(); // next hold picks a fresh spot
             }
-            boolean positioning = target != null;
+            ShotSpots.Spot alignSpot = aligner.getSpot();
+            if (alignSpot != null && alignSpot != loggedSpot) {
+                log.add(String.format(Locale.US,
+                        "Positioning -> %s (los %.1f brg %+.1f yaw %+.1f)",
+                        alignSpot.tile, alignSpot.losCm, alignSpot.brgDeg, alignSpot.yawDeg));
+            }
+            loggedSpot = alignSpot;
             if (positioning) {
-                if (alignSpot == null) {
-                    alignSpot = ShotSpots.closest(target);
-                    log.add(String.format(Locale.US,
-                            "Positioning -> %s (los %.1f brg %+.1f yaw %+.1f)",
-                            alignSpot.tile, alignSpot.losCm, alignSpot.brgDeg, alignSpot.yawDeg));
-                }
-                double losError = target.lineOfSightCm - alignSpot.losCm; // + = too far
-                double brgError = target.bearingDeg - alignSpot.brgDeg;
-                double yawError = target.yawDeg - alignSpot.yawDeg;
-                forward = alignDriveSign * pControl(losError, alignDriveKp,
-                        alignMinPower, alignMaxPower, ShotSpots.LOS_TOLERANCE_CM * alignToleranceScale);
-                turn = alignTurnSign * pControl(brgError, alignTurnKp,
-                        alignMinPower, alignMaxPower, ShotSpots.BRG_TOLERANCE_DEG * alignToleranceScale);
-                strafe = alignStrafeSign * pControl(yawError, alignStrafeKp,
-                        alignMinPower, alignMaxPower, ShotSpots.YAW_TOLERANCE_DEG * alignToleranceScale);
+                forward = aligner.getForward();
+                strafe = aligner.getStrafe();
+                turn = aligner.getTurn();
             }
             if (positioning != lastPositioning) {
                 log.add(positioning ? "Positioning ON"
@@ -356,15 +325,5 @@ public class PIDFTest extends LinearOpMode {
         return String.format(Locale.US, " | Tune N:%s P:%s",
                 PIDFTuning.RUN_NECTAR ? String.format(Locale.US, "%.1f", PIDFTuning.NECTAR_TARGET_RPM) : "off",
                 PIDFTuning.RUN_POLLEN ? String.format(Locale.US, "%.1f", PIDFTuning.POLLEN_TARGET_RPM) : "off");
-    }
-
-    /** Proportional output clipped to [min, max] power; 0 once |error| is within tolerance. */
-    private static double pControl(double error, double kp, double minPower, double maxPower,
-                                   double tolerance) {
-        if (Math.abs(error) <= tolerance) {
-            return 0.0;
-        }
-        double power = Math.max(minPower, Math.min(maxPower, Math.abs(error) * kp));
-        return Math.signum(error) * power;
     }
 }

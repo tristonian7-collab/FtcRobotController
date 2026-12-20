@@ -49,7 +49,14 @@ rules are the same in every TeleOp and Auto:
   Smoothing: in RUN a new color must hold for `RobotVision.LIGHT_DEBOUNCE_SECONDS` (0.25 s)
   before the light switches, so a tag dropping out for a frame doesn't flash it.
 
-The shooting spots (from `hive_shot_log.md`) live in `hardware/ShotSpots.java`.
+Targeting lives in the `targeting` package:
+
+* `targeting/ShotSpots.java` - the logged shooting spots (from `targeting/hive_shot_log.md`) and
+  their tolerances.
+* `targeting/ShotAligner.java` - drives to the closest spot (los -> forward/back, brg -> turn,
+  yaw -> strafe). All alignment tuning (signs, gains, power limits, dropout hold) lives here.
+  TeleOp Square calls `update()` every loop; Auto calls `alignBlocking(opMode, timeout, tick)`
+  (`primaryshooterautoone` aligns before each shot).
 
 Pollen shooter speed is closed-loop (RPM via `DcMotorEx` velocity). The only pollen shooter API is
 RPM; the old power-based API is gone. The shared default is
@@ -92,7 +99,7 @@ uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotH
   header line and on the status light. Locked once PLAY is pressed. The primary autos and
   `secondaryparking` use the same Home toggle.
 * Square (hold): position. While held and a full 4-tag group of our alliance (red 30-37,
-  blue 38-45) is in view, drive to the closest logged shooting spot (`ShotSpots`, picked once per
+  blue 38-45) is in view, drive to the closest logged shooting spot (`ShotAligner`, picked once per
   hold). los drives forward/back, brg turns, yaw strafes; each axis stops inside its tolerance
   (3 cm / 2 deg / 4 deg). Sticks are ignored while positioning. Let go to stop. If no full group
   is in view, the sticks drive as normal.

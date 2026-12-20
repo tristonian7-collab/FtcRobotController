@@ -5,7 +5,8 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.hardware.RobotVision;
-import org.firstinspires.ftc.teamcode.hardware.ShotSpots;
+import org.firstinspires.ftc.teamcode.targeting.ShotAligner;
+import org.firstinspires.ftc.teamcode.targeting.ShotSpots;
 import org.firstinspires.ftc.teamcode.telemetry.CommandView;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 
@@ -29,7 +30,7 @@ import java.util.Locale;
  *   <li>Home / PS / guide (press, INIT only): switch alliance RED &lt;-&gt; BLUE. Starts RED.
  *       Locked once PLAY is pressed.</li>
  *   <li>Square (hold): position. While held and a full 4-tag group of our alliance is in view,
- *       drive to the closest logged shooting spot ({@link ShotSpots}): los -> forward/back,
+ *       drive to the closest logged shooting spot ({@link ShotSpots}, via {@link ShotAligner}): los -> forward/back,
  *       brg -> turn, yaw -> strafe. Sticks are ignored while positioning. Let go to stop. If no
  *       full group is in view, the sticks drive as normal. Once positioning has started it
  *       keeps going on 3 of 4 tags, and rides through short detection dropouts (motion blur)
@@ -125,35 +126,11 @@ public class MecanumStraferChassis extends LinearOpMode {
         boolean lastCross = false;
         boolean flowerOpen = false;
 
-        // --- Square (hold): drive to the closest logged shooting spot (see ShotSpots) ---
-        // Three proportional loops on the full alliance tag group, matching the VISION view:
-        //   los -> forward/back,  brg -> turn,  yaw -> strafe.
-        // Each axis stops inside the same tolerances RobotVision uses for GREEN.
-        // TODO(user): verify each sign on the field; flip any axis that moves AWAY from its target.
-        double alignDriveSign = -1.0;   // too far (los > target) -> physical forward = driveMecanum backward
-        // Camera is mounted UPSIDE DOWN, so the image is rotated 180 deg and +brg means the hive is
-        // to the robot's RIGHT (not left). Positive driveMecanum turn = clockwise = turn right.
-        double alignTurnSign = 1.0;     // field: -1.0 turned the wrong way at B6
-        double alignStrafeSign = 1.0;   // untested guess
-        double alignDriveKp = 0.012;    // power per cm of los error
-        double alignTurnKp = 0.015;     // power per degree of bearing error
-        double alignStrafeKp = 0.012;   // power per degree of yaw error
-        double alignMinPower = 0.08;    // enough to overcome mecanum roller friction
-        double alignMaxPower = 0.35;
-        // Drive to this fraction of the GREEN tolerances, so the robot settles inside the green
-        // zone instead of stopping right on its edge (where noise flips the light off).
-        double alignToleranceScale = 0.6;
+        // --- Square (hold): drive to the closest logged shooting spot ---
+        // All targeting logic and tuning lives in ShotAligner (shared with Auto).
+        ShotAligner aligner = new ShotAligner(robot, vision);
         boolean lastPositioning = false;
-        ShotSpots.Spot alignSpot = null; // picked once per Square hold
-
-        // Motion-blur tolerance while positioning:
-        //  - starting needs the full 4-tag group; once going, 3 of 4 tags is enough.
-        //  - if the group drops out for a frame or two, keep driving on the last good target
-        //    for up to alignHoldSeconds instead of stopping (avoids stop-and-go).
-        int alignContinueMinTags = 3;
-        double alignHoldSeconds = 0.25;
-        RobotVision.SeenCode lastGoodTarget = null;
-        long lastGoodNanos = 0;
+        ShotSpots.Spot loggedSpot = null; // last spot written to the command log
 
         while (opModeIsActive()) {
             vision.update();
@@ -166,41 +143,23 @@ public class MecanumStraferChassis extends LinearOpMode {
 
             // 1b. Square held: position on the full alliance group (overrides the sticks).
             boolean squareHeld = gamepad1.square;
-            RobotVision.SeenCode target = null;
+            boolean positioning = false;
             if (squareHeld) {
-                RobotVision.SeenCode seen = lastPositioning
-                        ? vision.getAllianceGroup(alignContinueMinTags)
-                        : vision.getFullAllianceGroup();
-                long now = System.nanoTime();
-                if (seen != null && seen.hasPose) {
-                    lastGoodTarget = seen;
-                    lastGoodNanos = now;
-                    target = seen;
-                } else if (lastPositioning && lastGoodTarget != null
-                        && (now - lastGoodNanos) / 1e9 < alignHoldSeconds) {
-                    target = lastGoodTarget; // brief dropout: coast on the last good target
-                }
+                positioning = aligner.update();
             } else {
-                alignSpot = null; // next hold picks a fresh spot
-                lastGoodTarget = null;
+                aligner.reset(); // next hold picks a fresh spot
             }
-            boolean positioning = target != null;
+            ShotSpots.Spot alignSpot = aligner.getSpot();
+            if (alignSpot != null && alignSpot != loggedSpot) {
+                log.add(String.format(Locale.US,
+                        "Positioning -> %s (los %.1f brg %+.1f yaw %+.1f)",
+                        alignSpot.tile, alignSpot.losCm, alignSpot.brgDeg, alignSpot.yawDeg));
+            }
+            loggedSpot = alignSpot;
             if (positioning) {
-                if (alignSpot == null) {
-                    alignSpot = ShotSpots.closest(target);
-                    log.add(String.format(Locale.US,
-                            "Positioning -> %s (los %.1f brg %+.1f yaw %+.1f)",
-                            alignSpot.tile, alignSpot.losCm, alignSpot.brgDeg, alignSpot.yawDeg));
-                }
-                double losError = target.lineOfSightCm - alignSpot.losCm; // + = too far
-                double brgError = target.bearingDeg - alignSpot.brgDeg;
-                double yawError = target.yawDeg - alignSpot.yawDeg;
-                forward = alignDriveSign * pControl(losError, alignDriveKp,
-                        alignMinPower, alignMaxPower, ShotSpots.LOS_TOLERANCE_CM * alignToleranceScale);
-                turn = alignTurnSign * pControl(brgError, alignTurnKp,
-                        alignMinPower, alignMaxPower, ShotSpots.BRG_TOLERANCE_DEG * alignToleranceScale);
-                strafe = alignStrafeSign * pControl(yawError, alignStrafeKp,
-                        alignMinPower, alignMaxPower, ShotSpots.YAW_TOLERANCE_DEG * alignToleranceScale);
+                forward = aligner.getForward();
+                strafe = aligner.getStrafe();
+                turn = aligner.getTurn();
             }
             if (positioning != lastPositioning) {
                 log.add(positioning ? "Positioning ON"
@@ -309,15 +268,5 @@ public class MecanumStraferChassis extends LinearOpMode {
     /** Extra text appended to the header line (INIT and RUN). Start it with " | ". */
     protected String headerExtra() {
         return "";
-    }
-
-    /** Proportional output clipped to [min, max] power; 0 once |error| is within tolerance. */
-    private static double pControl(double error, double kp, double minPower, double maxPower,
-                                   double tolerance) {
-        if (Math.abs(error) <= tolerance) {
-            return 0.0;
-        }
-        double power = Math.max(minPower, Math.min(maxPower, Math.abs(error) * kp));
-        return Math.signum(error) * power;
     }
 }
