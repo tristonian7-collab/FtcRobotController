@@ -41,16 +41,38 @@ public final class Constants {
     //   Pedro back-left   = frontRightDrive (RobotHardware FORWARD -> REVERSE)
     //   Pedro back-right  = frontLeftDrive  (RobotHardware REVERSE -> FORWARD)
     // If Tests > Odometry Test reports BOTH pods "Flipped", the physical front is the other way:
-    // undo this (use RobotHardware's names/directions) - do NOT flip the pods.
+    // undo this (set DRIVE_SAME_AS_TELEOP = true) - do NOT flip the pods.
+    //
+    // How to decide: run DetectorTest (ODOMETER view), push the TeleOp stick FORWARD and watch the
+    // Odo line. x goes UP -> TeleOp forward == Pinpoint +x -> set DRIVE_SAME_AS_TELEOP = true.
+    // x goes DOWN -> keep false (the 180 deg swap above is needed).
+    /** true = Pedro drives with RobotHardware's exact wheel names/directions (no 180 deg swap). */
+    // true 2026-12-20: after the Y pod fix, DetectorTest showed TeleOp stick UP -> fwd UP and
+    // stick LEFT -> left UP, and Max Forward Velocity failed "wrong way" with the 180 deg swap.
+    public static final boolean DRIVE_SAME_AS_TELEOP = true;
+
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
-        c.frontLeftName.set("backRightDrive");
-        c.frontRightName.set("backLeftDrive");
-        c.backLeftName.set("frontRightDrive");
-        c.backRightName.set("frontLeftDrive");
-        c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
-        c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);
-        c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
-        c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
+        if (DRIVE_SAME_AS_TELEOP) {
+            // Same as RobotHardware.init() (TeleOp / existing autos).
+            c.frontLeftName.set("frontLeftDrive");
+            c.frontRightName.set("frontRightDrive");
+            c.backLeftName.set("backLeftDrive");
+            c.backRightName.set("backRightDrive");
+            c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
+            c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);
+            c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
+            c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
+        } else {
+            // Turned 180 deg (see table above).
+            c.frontLeftName.set("backRightDrive");
+            c.frontRightName.set("backLeftDrive");
+            c.backLeftName.set("frontRightDrive");
+            c.backRightName.set("frontLeftDrive");
+            c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
+            c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);
+            c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
+            c.backRightDirection.set(DcMotorSimple.Direction.FORWARD);
+        }
     });
 
     // --- Odometry: goBILDA Pinpoint, values shared with RobotHardware (single source of truth) ---

@@ -1461,7 +1461,11 @@ class MotionCheck {
 
         if (!directionChecked && (timer.seconds() > DIRECTION_SECONDS || Math.abs(main) > DIRECTION_INCHES)) {
             if (velocity < -1) {
-                fail(drivetrain, "robot moved the wrong way, check motor directions and rollers");
+                String axis = forward ? "FORWARD (x)" : "STRAFE LEFT (y)";
+                fail(drivetrain, String.format(java.util.Locale.US,
+                        "robot moved the wrong way on %s: commanded %s, measured %.1f in/s "
+                                + "(moved %.1f in, pose %s). Check motor directions and rollers",
+                        axis, direction > 0 ? "+" : "-", velocity * direction, main * direction, pose));
             }
             if (velocity > 1) directionChecked = true;
         }

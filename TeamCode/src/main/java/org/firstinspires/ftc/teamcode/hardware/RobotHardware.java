@@ -170,8 +170,11 @@ public class RobotHardware {
      */
     public static final GoBildaPinpointDriver.EncoderDirection ODOMETRY_X_DIRECTION =
             GoBildaPinpointDriver.EncoderDirection.FORWARD;
+    // REVERSED 2026-12-20: Y counted DOWN when strafing physically left (AutoTune Foresight
+    // Tuner failed "robot moved the wrong way"). Checked in DetectorTest: TeleOp stick LEFT
+    // (= physical right) must make "left" go DOWN.
     public static final GoBildaPinpointDriver.EncoderDirection ODOMETRY_Y_DIRECTION =
-            GoBildaPinpointDriver.EncoderDirection.FORWARD;
+            GoBildaPinpointDriver.EncoderDirection.REVERSED;
     public GoBildaPinpointDriver odometry = null;
 
     /**
