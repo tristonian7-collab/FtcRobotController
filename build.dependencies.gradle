@@ -16,7 +16,8 @@ dependencies {
     implementation 'org.firstinspires.ftc:Vision:12.0.0'
     implementation 'androidx.appcompat:appcompat:1.2.0'
     // Panels (FTControl) laptop dashboard: http://192.168.43.1:8001
-    // Used only by teamcode.telemetry.LaptopDashboard (switch: LaptopDashboard.ENABLED).
+    // Used only by teamcode.telemetry.dashboard (switch: LaptopDashboard.ENABLED), which also
+    // adds the team's own Panels plugin (Route Planner + Driver Hub view widgets).
     implementation 'com.bylazar:fullpanels:1.0.21'
     // Pedro Pathing 3 (path following on the Pinpoint odometry). See teamcode.pedro.
     implementation 'com.pedropathing:revhub:3.0.2'

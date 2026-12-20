@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.hardware.RobotVision;
+import org.firstinspires.ftc.teamcode.telemetry.dashboard.LaptopDashboard;
 
 import java.util.EnumMap;
 import java.util.Locale;
@@ -22,7 +23,8 @@ import java.util.Map;
  * view; {@link ControllerView} is not wired in. Bind either back with {@link #bind} if needed.
  * <p>
  * Laptop capture (Panels dashboard) is owned by {@link LaptopDashboard}; turn it on/off with
- * {@link LaptopDashboard#ENABLED}.
+ * {@link LaptopDashboard#ENABLED}. All views (plus the controller and the command log) are also
+ * mirrored to the team dashboard widgets, live, whichever view the Driver Hub shows.
  */
 public class RobotTelemetry {
 
@@ -56,6 +58,22 @@ public class RobotTelemetry {
         if (robot != null) {
             // No start tile by default: raw odometry only. OpModes with a FieldLocator bind their own.
             views.put(Mode.ODOMETER, new OdometerView(null, robot));
+        }
+
+        // Laptop widgets. Looked up at capture time so bind() overrides are mirrored too.
+        laptop.addView("State", t -> renderMode(Mode.STATE, t))
+                .addView("Vision", t -> renderMode(Mode.VISION, t))
+                .addView("Odometer", t -> renderMode(Mode.ODOMETER, t))
+                .addView("Controller", new ControllerView(gamepad))
+                .addView("Commands", commandLog);
+    }
+
+    private void renderMode(Mode m, Telemetry t) {
+        TelemetryView view = views.get(m);
+        if (view != null) {
+            view.render(t);
+        } else {
+            t.addLine(m + ": not available in this OpMode");
         }
     }
 

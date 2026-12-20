@@ -1,0 +1,33 @@
+{
+  "id": "org.firstinspires.ftc.teamcode.telemetry.dashboard",
+  "name": "Team Dashboard",
+  "letterName": "TD",
+  "description": "Team widgets: route planner that drives the robot, and live mirrors of the Driver Hub views",
+  "websiteURL": "",
+  "mavenURL": "",
+  "packageString": "",
+  "version": "1.0.0",
+  "pluginsCoreVersion": "1.1.44",
+  "author": "Team",
+  "manager": "plugin.js",
+  "components": [
+    { "type": "widget", "id": "RoutePlanner", "filepath": "plugin.js" },
+    { "type": "widget", "id": "Odometer", "filepath": "plugin.js" },
+    { "type": "widget", "id": "Vision", "filepath": "plugin.js" },
+    { "type": "widget", "id": "State", "filepath": "plugin.js" },
+    { "type": "widget", "id": "Controller", "filepath": "plugin.js" },
+    { "type": "widget", "id": "Commands", "filepath": "plugin.js" },
+    { "type": "docs", "id": "Homepage", "filepath": "plugin.js" }
+  ],
+  "templates": [],
+  "includedPluginsIDs": [],
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "release_date": "",
+      "changes": [
+        { "type": "added", "description": "Route Planner (drives the robot via Dashboard: Route Player) and Driver Hub view mirrors", "upgrading": "" }
+      ]
+    }
+  ]
+}

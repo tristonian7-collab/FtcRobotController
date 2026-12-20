@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
 
 //
 // build.gradle in TeamCode
@@ -24,6 +25,62 @@ android {
     }
 }
 
+// Kotlin must target the same JVM version as Java (build.common.gradle: 1.8).
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
+    }
+}
+
 dependencies {
     implementation project(':FtcRobotController')
+}
+
+// ---------------------------------------------------------------------------------------------
+// Team Panels plugin web assets (see telemetry/dashboard). Panels finds a plugin by its asset
+// folder web/plugins/<id>/ holding config.json and svelte.js, where svelte.js is a GZIPPED
+// ES module (it is served with Content-Encoding: gzip). We keep plain sources in
+// src/main/dashboard-web/ and gzip them here, so no Node/Svelte toolchain is needed.
+// ---------------------------------------------------------------------------------------------
+abstract class GzipDashboardWeb extends DefaultTask {
+    @InputDirectory
+    abstract DirectoryProperty getSourceDir()
+
+    @Input
+    abstract Property<String> getPluginId()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void generate() {
+        File out = outputDir.get().asFile
+        out.deleteDir() // no stale files can hide a broken build
+        File dir = new File(out, "web/plugins/${pluginId.get()}")
+        dir.mkdirs()
+        File config = sourceDir.file('config.json').get().asFile
+        File js = sourceDir.file('plugin.js').get().asFile
+        [config, js].each { f ->
+            if (!f.isFile() || f.length() == 0) {
+                throw new GradleException("Dashboard web asset missing or empty: ${f}")
+            }
+        }
+        new File(dir, 'config.json').bytes = config.bytes
+        new File(dir, 'svelte.js').withOutputStream { os ->
+            def gz = new java.util.zip.GZIPOutputStream(os)
+            gz.write(js.bytes)
+            gz.finish()
+        }
+    }
+}
+
+def gzipDashboardWeb = tasks.register('gzipDashboardWeb', GzipDashboardWeb) {
+    sourceDir = layout.projectDirectory.dir('src/main/dashboard-web')
+    pluginId = 'org.firstinspires.ftc.teamcode.telemetry.dashboard'
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(gzipDashboardWeb, { GzipDashboardWeb t -> t.outputDir })
+    }
 }

@@ -80,6 +80,16 @@ effect immediately: tune by running the TeleOp with the Panels Graph widget plot
 NectarTarget/NectarActual and PollenTarget/PollenActual. Paste the final values as
 `new PIDFCoefficients(P, I, D, F)`.
 
+The team's own Panels plugin lives in `telemetry/dashboard/` (switch: `LaptopDashboard.ENABLED`;
+web sources in `TeamCode/src/main/dashboard-web/`, gzipped into the APK by the `gzipDashboardWeb`
+Gradle task). In Panels add widgets from "Team Dashboard":
+* State / Vision / Odometer / Controller / Commands - live copies of the Driver Hub views from any
+  OpMode that uses `RobotTelemetry` (all of them at once, whatever the Driver Hub shows).
+* Route Planner - the route-planner.html editor plus the live robot pose. Run the OpMode
+  "Dashboard: Route Player" (INIT, then START), then press "Play on robot": the robot drives in a
+  straight line to the route start, then runs the legs (speed cap slider, Stop button). Needs
+  Foresight tuned (`pedro/Constants.FORESIGHT_TUNED`); before that it only shows the live pose.
+
 Servo angles assume a 300 degree full range (`*_FULL_RANGE_DEGREES`), which is still an
 uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotHardware.init`.
 
