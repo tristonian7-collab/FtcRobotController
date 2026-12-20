@@ -786,6 +786,26 @@ public class RobotHardware {
         return isPollenShooterReady(3.0);
     }
 
+    /**
+     * Blocks until the pollen shooter flywheel reaches its target speed
+     * ({@link #isPollenShooterReady()}), running the loop hook every iteration. Speed based, NOT
+     * time based: there is no timeout, it only returns early if the OpMode stops. Returns
+     * immediately if the shooter is not commanded on or has no velocity encoder (speed cannot be
+     * measured, so waiting would never end).
+     *
+     * @return true if the flywheel is at target speed
+     */
+    public boolean waitForPollenShooterReady() {
+        if (!(pollenShooter instanceof DcMotorEx) || pollenShooterTicksPerRev <= 0
+                || targetPollenShooterRPM <= 0) {
+            return false;
+        }
+        while (isActive() && !isPollenShooterReady()) {
+            tick();
+        }
+        return isPollenShooterReady();
+    }
+
     /** Returns the pollen shooter speed setting (same unit as {@link #DEFAULT_POLLEN_SHOOTER_RPM}). */
     public double getPollenShooterRPMSetting() {
         return pollenShooterRPMSetting;

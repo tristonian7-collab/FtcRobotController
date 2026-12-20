@@ -49,9 +49,6 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // INIT delay before commanding the gates, so they do not snap the instant INIT is pressed.
     public static final long INIT_GATE_DELAY_MS = 2000;
 
-    // How long to let the flywheel spin up after PLAY before the first shot.
-    public static final long POLLEN_SHOOTER_SPIN_UP_MS = 2000;
-
     // How long to run the intake + pollen shooter with the pollen gate open, per shot.
     public static final double SHOOT_DURATION_SECONDS = 3.0;
 
@@ -128,7 +125,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             // Intake runs for the WHOLE run (on at PLAY, off at the very end).
             log.add("Intake on (whole run)");
             robot.startIntake();
-            pause(POLLEN_SHOOTER_SPIN_UP_MS);
+            // No fixed spin-up delay: firePollenShooter() waits for the flywheel to reach speed.
 
             // --- Shot 1 (C1) ---
             ui.setHeader("primaryshooterautoone: shot 1");
@@ -249,6 +246,12 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
      */
     private void firePollenShooter() {
         robot.startIntake();
+
+        // Speed based (not time based): hold the gate closed until the flywheel is at target speed.
+        robot.startPollenShooter();
+        log.add("Waiting for pollen shooter %.1f RPM", RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM);
+        robot.waitForPollenShooterReady();
+        log.add("Pollen shooter at %.1f RPM", robot.getPollenShooterRPM());
 
         if (robot.isPollenGatePresent()) {
             log.add("Pollen gate open");

@@ -42,6 +42,8 @@ public class AprilTagAutonomous extends LinearOpMode {
             telemetry.addData("Error", "Hardware not found. Check configuration.");
             telemetry.update();
         }
+        // Lets the blocking RobotHardware waits (e.g. waitForPollenShooterReady) stop on STOP.
+        robot.attach(this);
 
         // GATE RULE: Autonomous only shoots through the POLLEN gate; the nectar gate is
         // TeleOp-only and stays closed for the whole run.
@@ -161,9 +163,15 @@ public class AprilTagAutonomous extends LinearOpMode {
         telemetry.update();
 
         robot.setTargetPollenShooterRPM(RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM);
-        telemetry.addData("Pollen Shooter RPM", "%.1f", robot.getPollenShooterRPM());
-        telemetry.update();
-        sleep(2000); // Wait for pollen shooter to spin up
+        // Speed based (not time based): wait until the flywheel is at target speed.
+        robot.setLoopHook(() -> {
+            telemetry.addData("Action", "Spinning up");
+            telemetry.addData("Pollen Shooter RPM", "%.1f / %.1f",
+                    robot.getPollenShooterRPM(), RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM);
+            telemetry.update();
+        });
+        robot.waitForPollenShooterReady();
+        robot.setLoopHook(null);
 
         // Feed through the POLLEN gate (never the nectar gate in autonomous). Intake runs for the
         // whole firing period: on before the gate opens, off after it closes.

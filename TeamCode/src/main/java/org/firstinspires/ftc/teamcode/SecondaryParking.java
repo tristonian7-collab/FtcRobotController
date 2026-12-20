@@ -262,6 +262,13 @@ public class SecondaryParking extends LinearOpMode {
         log.add("Intake on (firing)");
         robot.startIntake();
 
+        // Speed based (not time based): the flywheel has been spinning up since PLAY (during the
+        // AprilTag scan); hold the gate closed until it is actually at target speed.
+        robot.startPollenShooter();
+        log.add("Waiting for pollen shooter %.1f RPM", RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM);
+        robot.waitForPollenShooterReady();
+        log.add("Pollen shooter at %.1f RPM", robot.getPollenShooterRPM());
+
         if (robot.isPollenGatePresent()) {
             log.add("Pollen gate open");
             robot.pressPollenFeeder();
