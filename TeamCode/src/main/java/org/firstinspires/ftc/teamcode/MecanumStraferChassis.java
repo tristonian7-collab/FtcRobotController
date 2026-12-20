@@ -39,7 +39,8 @@ import java.util.Locale;
  *       nectar speed is always {@link RobotHardware#DEFAULT_NECTAR_SHOOTER_RPM}.</li>
  * </ul>
  * The status light is driven entirely by {@link RobotVision}; this OpMode only tells it the
- * alliance (INIT), when PLAY is pressed, and whether Square positioning is active.
+ * alliance (INIT) and when PLAY is pressed. The targeting colors (GREEN in position, ORANGE
+ * positioning) come from {@link ShotAligner}.
  * <p>
  * Servo positions live in {@link RobotHardware}; other tuning values are declared as locals
  * right next to the code that uses them.
@@ -127,7 +128,8 @@ public class MecanumStraferChassis extends LinearOpMode {
         boolean flowerOpen = false;
 
         // --- Square (hold): drive to the closest logged shooting spot ---
-        // All targeting logic and tuning lives in ShotAligner (shared with Auto).
+        // All targeting logic, tuning and the GREEN / ORANGE light live in ShotAligner (shared
+        // with Auto). aligner.update() must run every loop so GREEN works without Square too.
         ShotAligner aligner = new ShotAligner(robot, vision);
         boolean lastPositioning = false;
         ShotSpots.Spot loggedSpot = null; // last spot written to the command log
@@ -143,12 +145,8 @@ public class MecanumStraferChassis extends LinearOpMode {
 
             // 1b. Square held: position on the full alliance group (overrides the sticks).
             boolean squareHeld = gamepad1.square;
-            boolean positioning = false;
-            if (squareHeld) {
-                positioning = aligner.update();
-            } else {
-                aligner.reset(); // next hold picks a fresh spot
-            }
+            // Not held: clears the alignment so the next hold picks a fresh spot.
+            boolean positioning = aligner.update(squareHeld);
             ShotSpots.Spot alignSpot = aligner.getSpot();
             if (alignSpot != null && alignSpot != loggedSpot) {
                 log.add(String.format(Locale.US,
@@ -167,11 +165,10 @@ public class MecanumStraferChassis extends LinearOpMode {
                         : "Positioning OFF");
                 lastPositioning = positioning;
             }
-            vision.setPositioning(positioning);
             robot.driveMecanum(forward, strafe, turn);
 
-            String status = vision.isInShootingPosition()
-                    ? " | IN POSITION " + vision.getShootingSpot().tile
+            String status = aligner.isInShootingPosition()
+                    ? " | IN POSITION " + aligner.getShootingSpot().tile
                     : positioning ? " | POSITIONING -> " + alignSpot.tile
                     : squareHeld ? " | NO FULL GROUP"
                     : "";

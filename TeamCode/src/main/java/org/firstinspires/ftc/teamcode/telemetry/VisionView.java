@@ -79,10 +79,8 @@ public class VisionView implements TelemetryView {
         String reason;
         if (!vision.isStarted()) {
             reason = "INIT, alliance " + vision.getAlliance();
-        } else if (vision.isInShootingPosition()) {
-            reason = "in shooting position " + vision.getShootingSpot().tile;
-        } else if (color == StatusLight.Color.ORANGE) {
-            reason = "positioning";
+        } else if (vision.getTargetingReason() != null) {
+            reason = vision.getTargetingReason(); // GREEN / ORANGE from ShotAligner
         } else if (vision.isFullAllianceGroupSeen()) {
             reason = "full " + vision.getAlliance() + " group in view";
         } else if (vision.isPartialAllianceGroupSeen()) {

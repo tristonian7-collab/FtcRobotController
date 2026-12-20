@@ -10,7 +10,6 @@ import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.GainCon
 import org.firstinspires.ftc.robotcore.external.matrices.MatrixF;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.teamcode.targeting.ShotSpots;
 import org.firstinspires.ftc.vision.VisionPortal;
 import org.firstinspires.ftc.vision.apriltag.AprilTagClusterDetection;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
@@ -42,10 +41,9 @@ import java.util.concurrent.TimeUnit;
  *   <li>INIT (before {@link #start()}): the selected alliance color (RED or BLUE).</li>
  *   <li>RUN, in priority order:
  *     <ol>
- *       <li>GREEN - in shooting position: at least {@link #GREEN_MIN_TAGS} tags of our alliance's
- *           group are in view and the robot is within distance AND angle tolerance of a logged
- *           {@link ShotSpots} spot (with hysteresis and a short dropout hold).</li>
- *       <li>ORANGE - TeleOp is positioning (Square held, see {@link #setPositioning}).</li>
+ *       <li>Targeting status (GREEN in position / ORANGE positioning), if one is set via
+ *           {@link #setTargetingStatus}. Decided by
+ *           {@link org.firstinspires.ftc.teamcode.targeting.ShotAligner}, not here.</li>
  *       <li>WHITE - a full 4-tag group of our alliance (either SCORING or AUDIENCE) is in view.</li>
  *       <li>VIOLET (purple) - only part of a group of our alliance is in view (1-3 of 4 tags).</li>
  *       <li>RED - otherwise.</li>
@@ -159,18 +157,11 @@ public class RobotVision {
     private final StatusLight statusLight = new StatusLight();
     private Alliance alliance = Alliance.RED;
     private boolean started = false;      // false = INIT (alliance preview + selectable)
-    private boolean positioning = false;  // TeleOp Square positioning is driving the robot
+    // Targeting status from ShotAligner (GREEN / ORANGE); null = none, vision colors apply.
+    private StatusLight.Color targetingColor = null;
+    private String targetingReason = null;
     private SeenCode fullAllianceGroup = null;
     private SeenCode partialAllianceGroup = null; // closest 1-3 of 4 group; only if no full group
-    private ShotSpots.Spot shootingSpot = null;
-    private long lastGroupSeenNanos = 0;
-
-    /** GREEN needs at least this many of our group's 4 tags (positioning also continues on 3). */
-    public static final int GREEN_MIN_TAGS = 3;
-    /** Once GREEN, it stays GREEN until a tolerance is exceeded by this factor (hysteresis). */
-    public static final double GREEN_EXIT_SCALE = 1.5;
-    /** GREEN survives a detection dropout this long. */
-    public static final double GREEN_HOLD_SECONDS = 0.25;
 
     /**
      * Smoothing: in RUN, a new light color must be wanted continuously for this long before the
@@ -511,10 +502,25 @@ public class RobotVision {
         return started;
     }
 
-    /** TeleOp: true while Square positioning is actively driving the robot (ORANGE). */
-    public void setPositioning(boolean active) {
-        positioning = active;
+    /**
+     * Targeting status color (e.g. GREEN / ORANGE) that overrides the vision colors in RUN, plus
+     * a short reason for telemetry. Pass null to clear. Set by
+     * {@link org.firstinspires.ftc.teamcode.targeting.ShotAligner}; OpModes should not call this.
+     */
+    public void setTargetingStatus(StatusLight.Color color, String reason) {
+        targetingColor = color;
+        targetingReason = color != null ? reason : null;
         refreshLight();
+    }
+
+    /** Current targeting status color, or null if none. */
+    public StatusLight.Color getTargetingColor() {
+        return targetingColor;
+    }
+
+    /** Reason text for the current targeting status, or null if none. */
+    public String getTargetingReason() {
+        return targetingReason;
     }
 
     /** Closest group of our alliance with all 4 tags in view (SCORING or AUDIENCE); null if none. */
@@ -550,16 +556,6 @@ public class RobotVision {
         return partialAllianceGroup;
     }
 
-    /** The logged spot the robot is currently in (distance + angle), or null if none. */
-    public ShotSpots.Spot getShootingSpot() {
-        return shootingSpot;
-    }
-
-    /** True if the robot is in a logged shooting position for our alliance's full group. */
-    public boolean isInShootingPosition() {
-        return shootingSpot != null;
-    }
-
     public StatusLight.Color getStatusLightColor() {
         return statusLight.getColor();
     }
@@ -578,33 +574,14 @@ public class RobotVision {
         }
         fullAllianceGroup = full;
         partialAllianceGroup = full == null ? getAllianceGroup(1) : null;
-
-        // GREEN (in shooting position), made steady so it doesn't miss a correctly aimed robot:
-        //  - 3 of 4 tags is enough (same as TeleOp positioning), not only a full group.
-        //  - once GREEN, stay GREEN until tolerances are exceeded by GREEN_EXIT_SCALE, so noise
-        //    right at the tolerance edge doesn't flip it off.
-        //  - a brief detection dropout (motion blur) keeps the last spot for GREEN_HOLD_SECONDS.
-        long now = System.nanoTime();
-        SeenCode group = getAllianceGroup(GREEN_MIN_TAGS);
-        if (group != null && group.hasPose) {
-            lastGroupSeenNanos = now;
-            if (shootingSpot != null && ShotSpots.isWithin(group, shootingSpot, GREEN_EXIT_SCALE)) {
-                return; // still in the same spot
-            }
-            shootingSpot = ShotSpots.spotAt(group);
-        } else if (shootingSpot != null && (now - lastGroupSeenNanos) / 1e9 >= GREEN_HOLD_SECONDS) {
-            shootingSpot = null;
-        }
     }
 
     /** The color the rules want right now, before smoothing. */
     private StatusLight.Color wantedColor() {
         if (!started) {
             return alliance == Alliance.BLUE ? StatusLight.Color.BLUE : StatusLight.Color.RED;
-        } else if (shootingSpot != null) {
-            return StatusLight.Color.GREEN;
-        } else if (positioning) {
-            return StatusLight.Color.ORANGE;
+        } else if (targetingColor != null) {
+            return targetingColor; // targeting status (ShotAligner) beats what vision sees
         } else if (fullAllianceGroup != null) {
             return StatusLight.Color.WHITE;
         } else if (partialAllianceGroup != null) {

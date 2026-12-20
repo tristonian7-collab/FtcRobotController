@@ -34,17 +34,22 @@ Key helpers: `driveMecanum(forward, strafe, turn)` (positive strafe = right, neg
 ### Status light (all OpModes)
 
 `hardware/StatusLight.java` only knows how to show a color (`StatusLight.Color` enum with the
-goBilda PWM positions). `RobotVision` owns it and sets it on every `vision.update()`, so the
-rules are the same in every TeleOp and Auto:
+goBilda PWM positions). `RobotVision` owns it and sets it on every `vision.update()`. The colors
+come from two places:
 
 * INIT: the selected alliance color (RED or BLUE). Alliance can only be changed in INIT;
   `vision.start()` (called right after PLAY) locks it.
 * RUN, in priority order:
-  1. GREEN: in shooting position - a full 4-tag group of our alliance is in view and los / brg /
-     yaw are all within tolerance (3 cm / 2 deg / 4 deg) of a logged spot in `ShotSpots`.
-  2. ORANGE: TeleOp Square positioning is active.
-  3. WHITE: a full 4-tag group of our alliance (SCORING or AUDIENCE) is in view.
-  4. RED: otherwise.
+  * Targeting statuses - decided by `targeting/ShotAligner` and pushed with
+    `vision.setTargetingStatus(...)`. Only in OpModes that run a `ShotAligner` every loop.
+    1. GREEN: in shooting position - at least 3 of our alliance group's 4 tags in view and los /
+       brg / yaw all within tolerance (3 cm / 2 deg / 4 deg) of a logged spot in `ShotSpots`
+       (with hysteresis and a short dropout hold). Shows with or without Square.
+    2. ORANGE: `ShotAligner` is positioning (TeleOp Square held, or an Auto aligning before a shot).
+  * Vision statuses - decided by `RobotVision` from what the camera sees:
+    3. WHITE: a full 4-tag group of our alliance (SCORING or AUDIENCE) is in view.
+    4. VIOLET (purple): only part (1-3 of 4 tags) of a group of our alliance is in view.
+    5. RED: otherwise.
 
   Smoothing: in RUN a new color must hold for `RobotVision.LIGHT_DEBOUNCE_SECONDS` (0.25 s)
   before the light switches, so a tag dropping out for a frame doesn't flash it.

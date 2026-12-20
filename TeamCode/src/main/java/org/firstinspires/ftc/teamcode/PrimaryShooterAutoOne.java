@@ -295,6 +295,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     /** One loop's worth of non-blocking housekeeping: refresh vision, render the Driver Hub. */
     private void tick() {
         vision.update();
+        aligner.updateStatus(); // GREEN / ORANGE targeting light
         ui.update();
     }
 

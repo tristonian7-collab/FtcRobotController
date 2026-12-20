@@ -4,8 +4,8 @@ import org.firstinspires.ftc.teamcode.hardware.RobotVision;
 
 /**
  * Logged shooting spots: the camera's view of the alliance hive group (los / brg / yaw, as shown
- * on the VISION view) from tiles where shots scored. Used by {@link RobotVision} for the GREEN
- * "in shooting position" light and by {@link ShotAligner} (TeleOp Square positioning and Auto).
+ * on the VISION view) from tiles where shots scored. Used by {@link ShotAligner} for alignment
+ * (TeleOp Square and Auto) and the GREEN "in shooting position" light.
  */
 public final class ShotSpots {
 

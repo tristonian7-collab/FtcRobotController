@@ -126,12 +126,8 @@ public class PIDFTest extends LinearOpMode {
 
             // 1b. Square held: position on the full alliance group (overrides the sticks).
             boolean squareHeld = gamepad1.square;
-            boolean positioning = false;
-            if (squareHeld) {
-                positioning = aligner.update();
-            } else {
-                aligner.reset(); // next hold picks a fresh spot
-            }
+            // Runs every loop (GREEN works without Square); not held = fresh spot next hold.
+            boolean positioning = aligner.update(squareHeld);
             ShotSpots.Spot alignSpot = aligner.getSpot();
             if (alignSpot != null && alignSpot != loggedSpot) {
                 log.add(String.format(Locale.US,
@@ -150,11 +146,10 @@ public class PIDFTest extends LinearOpMode {
                         : "Positioning OFF");
                 lastPositioning = positioning;
             }
-            vision.setPositioning(positioning);
             robot.driveMecanum(forward, strafe, turn);
 
-            String status = vision.isInShootingPosition()
-                    ? " | IN POSITION " + vision.getShootingSpot().tile
+            String status = aligner.isInShootingPosition()
+                    ? " | IN POSITION " + aligner.getShootingSpot().tile
                     : positioning ? " | POSITIONING -> " + alignSpot.tile
                     : squareHeld ? " | NO FULL GROUP"
                     : "";
