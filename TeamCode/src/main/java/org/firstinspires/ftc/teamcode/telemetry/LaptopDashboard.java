@@ -10,7 +10,7 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
  * Laptop capture: streams robot values to the Panels (FTControl) web dashboard for graphing.
  * <p>
  * Laptop: join the Control Hub Wi-Fi, open {@code http://192.168.43.1:8001}, add the Graph
- * widget (and Configurables for live tuning, see {@code testprog.PIDFTest}).
+ * widget (and Configurables for live tuning of {@code RobotHardware}, e.g. shooter PIDF).
  * <p>
  * Everything about laptop capture lives here. {@link RobotTelemetry} is the only caller: it calls
  * {@link #init} once and {@link #capture()} from its own {@code update()}. This never touches the

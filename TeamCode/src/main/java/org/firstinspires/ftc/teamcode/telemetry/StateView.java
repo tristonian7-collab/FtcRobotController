@@ -61,7 +61,7 @@ public class StateView implements TelemetryView {
         String label;
         if (near(position, RobotHardware.NECTAR_GATE_CLOSED_POSITION)) label = "CLOSED";
         else if (near(position, RobotHardware.NECTAR_GATE_OPEN_POSITION)) label = "OPEN";
-        else if (near(position, RobotHardware.NECTAR_GATE_NUDGE_POSITION)) label = "NUDGED";
+        else if (near(position, RobotHardware.nectarGateNudgePosition())) label = "NUDGED";
         else label = "PARTIAL";
         return withAngle(label, degrees);
     }

@@ -1,5 +1,6 @@
 package org.firstinspires.ftc.teamcode.hardware;
 
+import com.bylazar.configurables.annotations.Configurable;
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
@@ -27,47 +28,62 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
  * This class only actuates hardware and exposes getters. It deliberately has no telemetry or
  * logging code: the STATE view in {@code teamcode.telemetry.StateView} reads the getters
  * below, and OpModes write their own command-log lines.
+ * <p>
+ * Live tuning (Panels, http://192.168.43.1:8001, Configurables widget): every {@code static}
+ * field that is NOT {@code final} is listed under "RobotHardware" and can be edited while an
+ * OpMode runs. {@code final} fields (hardware names, odometry setup) are hidden on purpose.
+ * Edits are lost when the app restarts: copy final values back into this file.
+ * When an edit takes effect:
+ * <ul>
+ *   <li>Servo positions, drive calibration: the next time they are used (immediately).</li>
+ *   <li>Shooter PIDF: when the OpMode calls {@link #applyShooterPidfIfChanged()} (the driver
+ *       TeleOp does, every loop), otherwise at the next {@link #init}.</li>
+ *   <li>DEFAULT_POLLEN_SHOOTER_RPM / DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM: next OpMode (they
+ *       seed per-OpMode settings). DEFAULT_NECTAR_SHOOTER_RPM: immediately in TeleOp.</li>
+ * </ul>
  */
+@Configurable
 public class RobotHardware {
 
     // --- Default Shooter Speed Constants (RPM) ---
     /**
      * Pollen speed: the single setting shared by every OpMode (TeleOp and all Autos).
-     * Only PIDFTest overrides it live. Change it here, nowhere else.
+     * Change it here, nowhere else (or live from Panels; edits last until the app restarts).
      */
-    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 25.5; // (2026-12-19)
+    public static double DEFAULT_POLLEN_SHOOTER_RPM = 25.5; // (2026-12-19)
     /** Nectar speed (only the TeleOps run the nectar shooter). */
-    public static final double DEFAULT_NECTAR_SHOOTER_RPM = 27.0; // (2026-12-19)
+    public static double DEFAULT_NECTAR_SHOOTER_RPM = 27.0; // (2026-12-19)
 
     // --- Shooter velocity PIDF (single source of truth, applied by init() for every OpMode) ---
-    // null = keep the motor controller's built-in (firmware default) gains.
-    // To set: tune in testprog/PIDFTest, then paste the final values here, e.g.
-    //   new PIDFCoefficients(P, I, D, F)
-    // init() writes these to the motors, which also overwrites any gains PIDFTest left on the hub.
+    // null = keep the motor controller's built-in (firmware default) gains: the first init()
+    // after the app starts then copies the motor's current gains in here, so Panels can show and
+    // edit them (refresh the Panels page once to see them).
+    // To make tuned gains permanent, paste them here, e.g. new PIDFCoefficients(P, I, D, F).
+    // init() writes these to the motors, which also overwrites any gains a previous OpMode left.
     /** Pollen shooter velocity PIDF (RUN_USING_ENCODER). null = firmware default. */
-    public static final PIDFCoefficients POLLEN_SHOOTER_PIDF = null;
+    public static PIDFCoefficients POLLEN_SHOOTER_PIDF = null;
     /** Nectar shooter velocity PIDF (RUN_USING_ENCODER). null = firmware default. */
-    public static final PIDFCoefficients NECTAR_SHOOTER_PIDF = null;
+    public static PIDFCoefficients NECTAR_SHOOTER_PIDF = null;
 
     // --- Time-based drive calibration (single source of truth, shared by every Autonomous) ---
-    public static final double DRIVE_SPEED = 0.5;
-    public static final double CM_PER_SECOND = 71.33; // 214cm / 3.0s
+    public static double DRIVE_SPEED = 0.5;
+    public static double CM_PER_SECOND = 71.33; // 214cm / 3.0s
 
     // Calibration for straight line
-    public static final double LEFT_P_SCALE = 0.959;
-    public static final double RIGHT_P_SCALE = 1.00;
+    public static double LEFT_P_SCALE = 0.959;
+    public static double RIGHT_P_SCALE = 1.00;
 
     // Ramping constants to fix jerk and drift
-    public static final long RAMP_UP_TIME_MS = 500;
-    public static final long RAMP_DOWN_TIME_MS = 500;
+    public static long RAMP_UP_TIME_MS = 500;
+    public static long RAMP_DOWN_TIME_MS = 500;
 
     // Compensation offsets
-    public static final double START_COMPENSATION = 0.0;
-    public static final double STOP_COMPENSATION = 0.08;
+    public static double START_COMPENSATION = 0.0;
+    public static double STOP_COMPENSATION = 0.08;
 
     // Turn calibration: TURN_SPEED for TURN_SECONDS = 90 degrees
-    public static final double TURN_SPEED = 0.33;
-    public static final double TURN_SECONDS = 1.0;
+    public static double TURN_SPEED = 0.33;
+    public static double TURN_SECONDS = 1.0;
 
     // OpMode used by the blocking drive helpers for opModeIsActive()/idle(), plus an optional
     // hook run on every iteration of those blocking loops (e.g. to refresh telemetry and poll
@@ -104,6 +120,11 @@ public class RobotHardware {
     // DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM; TeleOp D-pad Up/Down adjusts it during INIT).
     private double flowerOpenNectarShooterRPMSetting = DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM;
 
+    // Gains last written to each shooter (copies), so applyShooterPidfIfChanged() only writes
+    // to the hub when a value actually changed.
+    private PIDFCoefficients appliedPollenPidf = null;
+    private PIDFCoefficients appliedNectarPidf = null;
+
     public DcMotor feederMotor = null;
     public Servo   nectarFeederServo = null;
     public Servo   pollenFeederServo = null;
@@ -115,14 +136,14 @@ public class RobotHardware {
     /** Start position = 0 degrees (servo position 0.0, one end of its travel). */
     public static final double FLOWER_SERVO_START_POSITION = 0.0;
     /** The flower servo's full travel in degrees (position 0.0 -> 1.0): a 300 deg servo. */
-    public static final double FLOWER_SERVO_FULL_RANGE_DEGREES = 300.0;
+    public static double FLOWER_SERVO_FULL_RANGE_DEGREES = 300.0;
     /** Angle the flower servo moves to when TeleOp X (cross) toggles it open. */
-    public static final double FLOWER_SERVO_OPEN_DEGREES = 110.0;
+    public static double FLOWER_SERVO_OPEN_DEGREES = 110.0;
     /**
      * While the flower is open, TeleOp runs the NECTAR shooter at this speed (RPM) instead of
      * {@link #DEFAULT_NECTAR_SHOOTER_RPM}. The pollen shooter speed does not change.
      */
-    public static final double DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM = 11.0;
+    public static double DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM = 11.0;
     public Servo   flowerServo = null;
 
 
@@ -257,16 +278,64 @@ public class RobotHardware {
         nectarShooterTicksPerRev = pollenShooterTicksPerRev;
 
         // Shooter velocity PIDF: same gains for every OpMode (see POLLEN/NECTAR_SHOOTER_PIDF).
-        applyShooterPidf(pollenShooter, POLLEN_SHOOTER_PIDF);
-        applyShooterPidf(nectarShooter, NECTAR_SHOOTER_PIDF);
+        // null (first run after app start) = copy the motor's current gains in, so they are
+        // visible/editable in Panels.
+        if (POLLEN_SHOOTER_PIDF == null) {
+            POLLEN_SHOOTER_PIDF = readShooterPidf(pollenShooter);
+        }
+        if (NECTAR_SHOOTER_PIDF == null) {
+            NECTAR_SHOOTER_PIDF = readShooterPidf(nectarShooter);
+        }
+        appliedPollenPidf = null;
+        appliedNectarPidf = null;
+        applyShooterPidfIfChanged();
     }
 
-    /** Writes {@code pidf} as the motor's RUN_USING_ENCODER velocity gains; no-op if null. */
-    private static void applyShooterPidf(DcMotor motor, PIDFCoefficients pidf) {
+    /**
+     * Writes {@link #POLLEN_SHOOTER_PIDF} / {@link #NECTAR_SHOOTER_PIDF} to the shooters if they
+     * differ from what was last written. Cheap (no hub traffic unless something changed), so call
+     * it every loop to pick up live edits from Panels.
+     *
+     * @return true if any gains were written
+     */
+    public boolean applyShooterPidfIfChanged() {
+        boolean changed = false;
+        if (!samePidf(POLLEN_SHOOTER_PIDF, appliedPollenPidf)
+                && writeShooterPidf(pollenShooter, POLLEN_SHOOTER_PIDF)) {
+            appliedPollenPidf = new PIDFCoefficients(POLLEN_SHOOTER_PIDF);
+            changed = true;
+        }
+        if (!samePidf(NECTAR_SHOOTER_PIDF, appliedNectarPidf)
+                && writeShooterPidf(nectarShooter, NECTAR_SHOOTER_PIDF)) {
+            appliedNectarPidf = new PIDFCoefficients(NECTAR_SHOOTER_PIDF);
+            changed = true;
+        }
+        return changed;
+    }
+
+    /** Motor's current RUN_USING_ENCODER velocity gains, or null if it is not a DcMotorEx. */
+    private static PIDFCoefficients readShooterPidf(DcMotor motor) {
+        if (motor instanceof DcMotorEx) {
+            return ((DcMotorEx) motor).getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER);
+        }
+        return null;
+    }
+
+    /** Writes {@code pidf} as the motor's RUN_USING_ENCODER velocity gains; false if not written. */
+    private static boolean writeShooterPidf(DcMotor motor, PIDFCoefficients pidf) {
         if (pidf != null && motor instanceof DcMotorEx) {
             ((DcMotorEx) motor).setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
                     new PIDFCoefficients(pidf));
+            return true;
         }
+        return false;
+    }
+
+    private static boolean samePidf(PIDFCoefficients a, PIDFCoefficients b) {
+        if (a == null || b == null) {
+            return a == b;
+        }
+        return a.p == b.p && a.i == b.i && a.d == b.d && a.f == b.f;
     }
 
     /** Moves the flower servo to {@code degrees} from its 0-degree start, clamped to its range. */
@@ -610,7 +679,7 @@ public class RobotHardware {
     // nectarFeederServo is a ranged (positional) servo spanning FEEDER_SERVO_FULL_RANGE_DEGREES degrees
     // of physical rotation across its full position range (0.0 = 0 degrees, 1.0 = full range).
     // TODO: Calibrate this value to the actual servo's physical range of motion.
-    public static final double NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES = 300.0;
+    public static double NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES = 300.0;
 
     /** Converts an angle in degrees of nectarFeederServo rotation to a position delta (0.0-1.0 scale). */
     public static double nectarFeederServoDegreesToPosition(double degrees) {
@@ -638,26 +707,36 @@ public class RobotHardware {
     // Values from the master TeleOp: rests CLOSED at 1.0, R2 fully pressed = OPEN at 0.75.
     // Opening moves DOWN the position scale.
     // TODO: Calibrate NECTAR_GATE_DEGREES_PER_SECOND to the actual servo's spec.
-    public static final double NECTAR_GATE_CLOSED_POSITION = 1.0;
-    public static final double NECTAR_GATE_OPEN_POSITION = 0.75;
-    public static final double NECTAR_GATE_DEGREES_PER_SECOND = 300.0;
-    /** Travel between closed and open, in degrees. */
-    public static final double NECTAR_GATE_OPEN_DEGREES =
-            Math.abs(NECTAR_GATE_CLOSED_POSITION - NECTAR_GATE_OPEN_POSITION) * NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES;
-    /** Estimated time for the gate to travel closed to open. */
-    public static final long NECTAR_GATE_OPEN_DURATION_MS =
-            (long) (NECTAR_GATE_OPEN_DEGREES / NECTAR_GATE_DEGREES_PER_SECOND * 1000);
+    public static double NECTAR_GATE_CLOSED_POSITION = 1.0;
+    public static double NECTAR_GATE_OPEN_POSITION = 0.75;
+    public static double NECTAR_GATE_DEGREES_PER_SECOND = 300.0;
     // End-of-auto nudge: this many degrees further past open (same direction as opening), then back.
-    public static final double NECTAR_GATE_NUDGE_DEGREES = 25.0;
-    public static final double NECTAR_GATE_NUDGE_POSITION =
-            NECTAR_GATE_OPEN_POSITION + Math.signum(NECTAR_GATE_OPEN_POSITION - NECTAR_GATE_CLOSED_POSITION)
-                    * nectarFeederServoDegreesToPosition(NECTAR_GATE_NUDGE_DEGREES);
-    public static final long NECTAR_GATE_NUDGE_DURATION_MS =
-            (long) (NECTAR_GATE_NUDGE_DEGREES / NECTAR_GATE_DEGREES_PER_SECOND * 1000);
+    public static double NECTAR_GATE_NUDGE_DEGREES = 25.0;
+
+    // Derived values are methods (not fields) so they follow live edits of the values above.
+    /** Travel between closed and open, in degrees. */
+    public static double nectarGateOpenDegrees() {
+        return Math.abs(NECTAR_GATE_CLOSED_POSITION - NECTAR_GATE_OPEN_POSITION)
+                * NECTAR_FEEDER_SERVO_FULL_RANGE_DEGREES;
+    }
+    /** Estimated time for the gate to travel closed to open. */
+    public static long nectarGateOpenDurationMs() {
+        return (long) (nectarGateOpenDegrees() / NECTAR_GATE_DEGREES_PER_SECOND * 1000);
+    }
+    /** Gate position NECTAR_GATE_NUDGE_DEGREES past OPEN (same direction as opening). */
+    public static double nectarGateNudgePosition() {
+        return NECTAR_GATE_OPEN_POSITION
+                + Math.signum(NECTAR_GATE_OPEN_POSITION - NECTAR_GATE_CLOSED_POSITION)
+                * nectarFeederServoDegreesToPosition(NECTAR_GATE_NUDGE_DEGREES);
+    }
+    /** Estimated time for the gate to travel the nudge. */
+    public static long nectarGateNudgeDurationMs() {
+        return (long) (NECTAR_GATE_NUDGE_DEGREES / NECTAR_GATE_DEGREES_PER_SECOND * 1000);
+    }
 
     public void openNectarGate()     { setFeederServoPosition(NECTAR_GATE_OPEN_POSITION); }
     public void closeNectarGate()    { setFeederServoPosition(NECTAR_GATE_CLOSED_POSITION); }
-    public void nudgeNectarGateUp()  { setFeederServoPosition(NECTAR_GATE_NUDGE_POSITION); }
+    public void nudgeNectarGateUp()  { setFeederServoPosition(nectarGateNudgePosition()); }
     public void restoreNectarGate()  { setFeederServoPosition(NECTAR_GATE_OPEN_POSITION); }
 
     /**
@@ -674,7 +753,7 @@ public class RobotHardware {
     // above, spanning POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES degrees of physical rotation across
     // its full position range (0.0 = 0 degrees, 1.0 = full range).
     // TODO: Calibrate this value to the actual servo's physical range of motion.
-    public static final double POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES = 300.0;
+    public static double POLLEN_FEEDER_SERVO_FULL_RANGE_DEGREES = 300.0;
 
     /** Sets the pollenFeederServo (ranged/positional gate servo) to an absolute position, clamped to [0.0, 1.0]. */
     public void setPollenFeederServoPosition(double position) {
@@ -695,8 +774,8 @@ public class RobotHardware {
 
     // --- Pollen feeder positions (single source of truth for TeleOp and Autonomous) ---
     // Values from the master TeleOp: RESTING at 0.5, L2 fully pressed = PRESSED at 0.0.
-    public static final double POLLEN_FEEDER_RESTING_POSITION = 0.5;
-    public static final double POLLEN_FEEDER_PRESSED_POSITION = 0.0;
+    public static double POLLEN_FEEDER_RESTING_POSITION = 0.5;
+    public static double POLLEN_FEEDER_PRESSED_POSITION = 0.0;
 
     public void pressPollenFeeder()   { setPollenFeederServoPosition(POLLEN_FEEDER_PRESSED_POSITION); }
     public void releasePollenFeeder() { setPollenFeederServoPosition(POLLEN_FEEDER_RESTING_POSITION); }
@@ -714,7 +793,7 @@ public class RobotHardware {
     // rampFeederServo is a ranged (positional) servo spanning FEEDER_SERVO_FULL_RANGE_DEGREES degrees
     // of physical rotation across its full position range (0.0 = 0 degrees, 1.0 = full range).
     // TODO: Calibrate this value to the actual servo's physical range of motion.
-    public static final double RAMP_SERVO_FULL_RANGE_DEGREES = 300.0;
+    public static double RAMP_SERVO_FULL_RANGE_DEGREES = 300.0;
 
     /** Converts an angle in degrees of rampServo rotation to a position delta (0.0-1.0 scale). */
     public static double rampServoDegreesToPosition(double degrees) {
@@ -739,21 +818,23 @@ public class RobotHardware {
     }
 
     // --- Ramp positions (single source of truth; values from the master TeleOp) ---
-    public static final double RAMP_STOWED_POSITION = 0.1;
-    public static final double RAMP_DEPLOYED_POSITION = 0.65;
-    public static final double RAMP_INIT_POSITION = 0.07;
+    public static double RAMP_STOWED_POSITION = 0.1;
+    public static double RAMP_DEPLOYED_POSITION = 0.65;
+    public static double RAMP_INIT_POSITION = 0.07;
     /**
      * Autonomous starting ramp position: 15 degrees further back than STOWED (away from
      * DEPLOYED). 0.1 - 15/300 = 0.05. Only used during auto INIT; "ramp up" mid-run is STOWED.
      */
-    public static final double RAMP_AUTO_START_BACK_DEGREES = 15.0;
-    public static final double RAMP_AUTO_START_POSITION =
-            RAMP_STOWED_POSITION - rampServoDegreesToPosition(RAMP_AUTO_START_BACK_DEGREES);
+    public static double RAMP_AUTO_START_BACK_DEGREES = 15.0;
+    /** RAMP_STOWED_POSITION moved RAMP_AUTO_START_BACK_DEGREES back (a method so it follows edits). */
+    public static double rampAutoStartPosition() {
+        return RAMP_STOWED_POSITION - rampServoDegreesToPosition(RAMP_AUTO_START_BACK_DEGREES);
+    }
 
     public void stowRamp()   { setRampServoPosition(RAMP_STOWED_POSITION); }
     public void deployRamp() { setRampServoPosition(RAMP_DEPLOYED_POSITION); }
     public void initRamp() { setRampServoPosition(RAMP_INIT_POSITION); }
-    public void autoStartRamp() { setRampServoPosition(RAMP_AUTO_START_POSITION); }
+    public void autoStartRamp() { setRampServoPosition(rampAutoStartPosition()); }
 
 
     /**

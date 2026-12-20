@@ -66,11 +66,18 @@ Targeting lives in the `targeting` package:
 Pollen shooter speed is closed-loop (RPM via `DcMotorEx` velocity). The only pollen shooter API is
 RPM; the old power-based API is gone. The shared default is
 `RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM` (25.5), the single setting used by every OpMode (TeleOp
-and all Autos). Only `testprog/PIDFTest` overrides it live (via `PIDFTuning`).
+and all Autos). It can be edited live from Panels (see below).
+
+`RobotHardware` is `@Configurable` (Panels, http://192.168.43.1:8001, Configurables widget):
+every non-final static (servo positions, drive calibration, shooter speeds and PIDF) can be edited
+live. Edits are lost on app restart; paste final values back into `RobotHardware`.
 
 Shooter velocity PIDF gains live in `RobotHardware.POLLEN_SHOOTER_PIDF` / `NECTAR_SHOOTER_PIDF`
 and are applied by `RobotHardware.init()` for every OpMode. `null` keeps the motor controller's
-firmware defaults. Tune with `testprog/PIDFTest`, then paste the final values there as
+firmware defaults (the first `init()` copies them in so Panels can show them; refresh the page).
+`MecanumStraferChassis` calls `robot.applyShooterPidfIfChanged()` every loop, so gain edits take
+effect immediately: tune by running the TeleOp with the Panels Graph widget plotting
+NectarTarget/NectarActual and PollenTarget/PollenActual. Paste the final values as
 `new PIDFCoefficients(P, I, D, F)`.
 
 Servo angles assume a 300 degree full range (`*_FULL_RANGE_DEGREES`), which is still an
