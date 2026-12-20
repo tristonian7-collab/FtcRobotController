@@ -72,13 +72,13 @@ and all Autos). It can be edited live from Panels (see below).
 every non-final static (servo positions, drive calibration, shooter speeds and PIDF) can be edited
 live. Edits are lost on app restart; paste final values back into `RobotHardware`.
 
-Shooter velocity PIDF gains live in `RobotHardware.POLLEN_SHOOTER_PIDF` / `NECTAR_SHOOTER_PIDF`
-and are applied by `RobotHardware.init()` for every OpMode. `null` keeps the motor controller's
-firmware defaults (the first `init()` copies them in so Panels can show them; refresh the page).
+Shooter velocity PIDF gains live in `RobotHardware.NECTAR_P/I/D/F` / `POLLEN_P/I/D/F` (plain
+doubles so Panels lists them) and are applied by `RobotHardware.init()` for every OpMode. With
+`SEED_SHOOTER_PIDF_FROM_MOTOR = true` the first `init()` copies the motor controller's firmware
+defaults in so Panels can show them (refresh the page); set it to false once tuned values are pasted.
 `MecanumStraferChassis` calls `robot.applyShooterPidfIfChanged()` every loop, so gain edits take
 effect immediately: tune by running the TeleOp with the Panels Graph widget plotting
-NectarTarget/NectarActual and PollenTarget/PollenActual. Paste the final values as
-`new PIDFCoefficients(P, I, D, F)`.
+NectarTarget/NectarActual and PollenTarget/PollenActual. Paste the final values into those fields.
 
 The team's own Panels plugin lives in `telemetry/dashboard/` (switch: `LaptopDashboard.ENABLED`;
 web sources in `TeamCode/src/main/dashboard-web/`, gzipped into the APK by the `gzipDashboardWeb`

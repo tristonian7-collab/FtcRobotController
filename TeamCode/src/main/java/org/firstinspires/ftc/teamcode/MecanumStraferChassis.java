@@ -244,14 +244,10 @@ public class MecanumStraferChassis extends LinearOpMode {
             //    while the flower is open. Shooter PIDF edited live in Panels (RobotHardware
             //    group) is pushed to the motors here; no-op unless a gain changed.
             if (robot.applyShooterPidfIfChanged()) {
-                PIDFCoefficients n = RobotHardware.NECTAR_SHOOTER_PIDF;
-                PIDFCoefficients p = RobotHardware.POLLEN_SHOOTER_PIDF;
-                if (n != null) {
-                    log.add(String.format(Locale.US, "Nectar PIDF %.3f %.3f %.3f %.3f", n.p, n.i, n.d, n.f));
-                }
-                if (p != null) {
-                    log.add(String.format(Locale.US, "Pollen PIDF %.3f %.3f %.3f %.3f", p.p, p.i, p.d, p.f));
-                }
+                PIDFCoefficients n = RobotHardware.getNectarShooterPidf();
+                PIDFCoefficients p = RobotHardware.getPollenShooterPidf();
+                log.add(String.format(Locale.US, "Nectar PIDF %.3f %.3f %.3f %.3f", n.p, n.i, n.d, n.f));
+                log.add(String.format(Locale.US, "Pollen PIDF %.3f %.3f %.3f %.3f", p.p, p.i, p.d, p.f));
             }
             robot.setTargetPollenShooterRPM(robot.getPollenShooterRPMSetting());
             robot.setTargetNectarShooterRPM(flowerOpen

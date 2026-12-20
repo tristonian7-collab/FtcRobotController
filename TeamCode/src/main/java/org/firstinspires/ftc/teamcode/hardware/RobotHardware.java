@@ -55,15 +55,23 @@ public class RobotHardware {
     public static double DEFAULT_NECTAR_SHOOTER_RPM = 27.0; // (2026-12-19)
 
     // --- Shooter velocity PIDF (single source of truth, applied by init() for every OpMode) ---
-    // null = keep the motor controller's built-in (firmware default) gains: the first init()
-    // after the app starts then copies the motor's current gains in here, so Panels can show and
-    // edit them (refresh the Panels page once to see them).
-    // To make tuned gains permanent, paste them here, e.g. new PIDFCoefficients(P, I, D, F).
-    // init() writes these to the motors, which also overwrites any gains a previous OpMode left.
-    /** Pollen shooter velocity PIDF (RUN_USING_ENCODER). null = firmware default. */
-    public static PIDFCoefficients POLLEN_SHOOTER_PIDF = null;
-    /** Nectar shooter velocity PIDF (RUN_USING_ENCODER). null = firmware default. */
-    public static PIDFCoefficients NECTAR_SHOOTER_PIDF = null;
+    // Plain doubles (not PIDFCoefficients objects) so Panels lists them in Configurables.
+    // RUN_USING_ENCODER velocity gains. init() writes them to the motors for every OpMode.
+    /**
+     * true = the first init() after the app starts copies each motor's current (firmware default)
+     * gains into the fields below, so nothing changes until you edit them (refresh the Panels page
+     * to see the copied values). Once tuned: paste the values below and set this to false.
+     */
+    public static final boolean SEED_SHOOTER_PIDF_FROM_MOTOR = true;
+    public static double NECTAR_P = 0.0;
+    public static double NECTAR_I = 0.0;
+    public static double NECTAR_D = 0.0;
+    public static double NECTAR_F = 0.0;
+    public static double POLLEN_P = 0.0;
+    public static double POLLEN_I = 0.0;
+    public static double POLLEN_D = 0.0;
+    public static double POLLEN_F = 0.0;
+    private static boolean shooterPidfSeeded = false;
 
     // --- Time-based drive calibration (single source of truth, shared by every Autonomous) ---
     public static double DRIVE_SPEED = 0.5;
@@ -280,14 +288,25 @@ public class RobotHardware {
         // share pollenShooterTicksPerRev to prevent any Control Hub configuration type mismatches.
         nectarShooterTicksPerRev = pollenShooterTicksPerRev;
 
-        // Shooter velocity PIDF: same gains for every OpMode (see POLLEN/NECTAR_SHOOTER_PIDF).
-        // null (first run after app start) = copy the motor's current gains in, so they are
-        // visible/editable in Panels.
-        if (POLLEN_SHOOTER_PIDF == null) {
-            POLLEN_SHOOTER_PIDF = readShooterPidf(pollenShooter);
-        }
-        if (NECTAR_SHOOTER_PIDF == null) {
-            NECTAR_SHOOTER_PIDF = readShooterPidf(nectarShooter);
+        // Shooter velocity PIDF: same gains for every OpMode (see NECTAR_P.. / POLLEN_P..).
+        // First run after app start (if SEED_SHOOTER_PIDF_FROM_MOTOR): copy the motor's current
+        // gains in, so they are visible/editable in Panels.
+        if (SEED_SHOOTER_PIDF_FROM_MOTOR && !shooterPidfSeeded) {
+            PIDFCoefficients pollen = readShooterPidf(pollenShooter);
+            if (pollen != null) {
+                POLLEN_P = pollen.p;
+                POLLEN_I = pollen.i;
+                POLLEN_D = pollen.d;
+                POLLEN_F = pollen.f;
+            }
+            PIDFCoefficients nectar = readShooterPidf(nectarShooter);
+            if (nectar != null) {
+                NECTAR_P = nectar.p;
+                NECTAR_I = nectar.i;
+                NECTAR_D = nectar.d;
+                NECTAR_F = nectar.f;
+            }
+            shooterPidfSeeded = true;
         }
         appliedPollenPidf = null;
         appliedNectarPidf = null;
@@ -295,25 +314,35 @@ public class RobotHardware {
     }
 
     /**
-     * Writes {@link #POLLEN_SHOOTER_PIDF} / {@link #NECTAR_SHOOTER_PIDF} to the shooters if they
-     * differ from what was last written. Cheap (no hub traffic unless something changed), so call
-     * it every loop to pick up live edits from Panels.
+     * Writes the POLLEN_P.. / NECTAR_P.. gains to the shooters if they differ from what was last
+     * written. Cheap (no hub traffic unless something changed), so call it every loop to pick up
+     * live edits from Panels.
      *
      * @return true if any gains were written
      */
     public boolean applyShooterPidfIfChanged() {
         boolean changed = false;
-        if (!samePidf(POLLEN_SHOOTER_PIDF, appliedPollenPidf)
-                && writeShooterPidf(pollenShooter, POLLEN_SHOOTER_PIDF)) {
-            appliedPollenPidf = new PIDFCoefficients(POLLEN_SHOOTER_PIDF);
+        PIDFCoefficients pollen = getPollenShooterPidf();
+        if (!samePidf(pollen, appliedPollenPidf) && writeShooterPidf(pollenShooter, pollen)) {
+            appliedPollenPidf = pollen;
             changed = true;
         }
-        if (!samePidf(NECTAR_SHOOTER_PIDF, appliedNectarPidf)
-                && writeShooterPidf(nectarShooter, NECTAR_SHOOTER_PIDF)) {
-            appliedNectarPidf = new PIDFCoefficients(NECTAR_SHOOTER_PIDF);
+        PIDFCoefficients nectar = getNectarShooterPidf();
+        if (!samePidf(nectar, appliedNectarPidf) && writeShooterPidf(nectarShooter, nectar)) {
+            appliedNectarPidf = nectar;
             changed = true;
         }
         return changed;
+    }
+
+    /** Current pollen shooter gains (a new copy of POLLEN_P/I/D/F). */
+    public static PIDFCoefficients getPollenShooterPidf() {
+        return new PIDFCoefficients(POLLEN_P, POLLEN_I, POLLEN_D, POLLEN_F);
+    }
+
+    /** Current nectar shooter gains (a new copy of NECTAR_P/I/D/F). */
+    public static PIDFCoefficients getNectarShooterPidf() {
+        return new PIDFCoefficients(NECTAR_P, NECTAR_I, NECTAR_D, NECTAR_F);
     }
 
     /** Motor's current RUN_USING_ENCODER velocity gains, or null if it is not a DcMotorEx. */
