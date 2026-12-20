@@ -22,8 +22,10 @@ import java.util.Locale;
  *   <li>R2 (analog): nectar gate, CLOSED at rest to OPEN at full press.</li>
  *   <li>L2 (analog): pollen feeder, RESTING at rest to PRESSED at full press.</li>
  *   <li>Circle (press): toggle ramp STOWED / DEPLOYED.</li>
- *   <li>X / Cross (press): toggle flower servo 0 &lt;-&gt; 110 degrees. While open, both
- *       shooters run at 20% of their target speed.</li>
+ *   <li>X / Cross (press): toggle flower servo 0 &lt;-&gt; 110 degrees. While open, the nectar
+ *       shooter runs at the flower-open nectar speed (default
+ *       {@link RobotHardware#DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM}); the pollen shooter speed
+ *       does not change.</li>
  *   <li>Home / PS / guide (press, INIT only): switch alliance RED &lt;-&gt; BLUE. Starts RED.
  *       Locked once PLAY is pressed.</li>
  *   <li>Square (hold): position. While held and a full 4-tag group of our alliance is in view,
@@ -32,9 +34,8 @@ import java.util.Locale;
  *       full group is in view, the sticks drive as normal. Once positioning has started it
  *       keeps going on 3 of 4 tags, and rides through short detection dropouts (motion blur)
  *       using the last good target.</li>
- *   <li>D-pad Up / Down (INIT only): nectar shooter speed setting +/- 0.5 RPM (see
- *       {@link RobotHardware#DEFAULT_NECTAR_SHOOTER_RPM}); used as the nectar shooter target
- *       once running.</li>
+ *   <li>D-pad Up / Down (INIT only): flower-open nectar shooter speed +/- 0.5 RPM. The normal
+ *       nectar speed is always {@link RobotHardware#DEFAULT_NECTAR_SHOOTER_RPM}.</li>
  * </ul>
  * The status light is driven entirely by {@link RobotVision}; this OpMode only tells it the
  * alliance (INIT), when PLAY is pressed, and whether Square positioning is active.
@@ -73,7 +74,8 @@ public class MecanumStraferChassis extends LinearOpMode {
         // Alliance: Home (guide/PS) toggles RED <-> BLUE, INIT only. The status light shows it.
         boolean lastHome = false;
 
-        // D-pad Up/Down adjust the nectar shooter speed setting during INIT (motor is not run here).
+        // D-pad Up/Down adjust the FLOWER-OPEN nectar shooter speed during INIT (motor is not run
+        // here). The normal nectar speed always stays at DEFAULT_NECTAR_SHOOTER_RPM.
         double nectarShooterSettingStep = 0.5;
         boolean lastDpadUp = false;
         boolean lastDpadDown = false;
@@ -81,14 +83,14 @@ public class MecanumStraferChassis extends LinearOpMode {
             boolean dpadUp = gamepad1.dpad_up;
             boolean dpadDown = gamepad1.dpad_down;
             if (dpadUp && !lastDpadUp) {
-                robot.adjustNectarShooterRPMSetting(nectarShooterSettingStep);
-                log.add(String.format(Locale.US, "Nectar shooter setting %.1f RPM",
-                        robot.getNectarShooterRPMSetting()));
+                robot.adjustFlowerOpenNectarShooterRPMSetting(nectarShooterSettingStep);
+                log.add(String.format(Locale.US, "Flower-open nectar speed %.1f RPM",
+                        robot.getFlowerOpenNectarShooterRPMSetting()));
             }
             if (dpadDown && !lastDpadDown) {
-                robot.adjustNectarShooterRPMSetting(-nectarShooterSettingStep);
-                log.add(String.format(Locale.US, "Nectar shooter setting %.1f RPM",
-                        robot.getNectarShooterRPMSetting()));
+                robot.adjustFlowerOpenNectarShooterRPMSetting(-nectarShooterSettingStep);
+                log.add(String.format(Locale.US, "Flower-open nectar speed %.1f RPM",
+                        robot.getFlowerOpenNectarShooterRPMSetting()));
             }
             lastDpadUp = dpadUp;
             lastDpadDown = dpadDown;
@@ -281,10 +283,12 @@ public class MecanumStraferChassis extends LinearOpMode {
                 robot.closeFlower();
             }
 
-            // 7. Shooters: run at their settings; scaled down while the flower is open.
-            double shooterScale = flowerOpen ? RobotHardware.FLOWER_OPEN_SHOOTER_SPEED_FACTOR : 1.0;
-            robot.setTargetPollenShooterRPM(robot.getPollenShooterRPMSetting() * shooterScale);
-            robot.setTargetNectarShooterRPM(robot.getNectarShooterRPMSetting() * shooterScale);
+            // 7. Shooters: pollen always at its setting; nectar switches to the flower-open speed
+            //    while the flower is open.
+            robot.setTargetPollenShooterRPM(robot.getPollenShooterRPMSetting());
+            robot.setTargetNectarShooterRPM(flowerOpen
+                    ? robot.getFlowerOpenNectarShooterRPMSetting()
+                    : robot.getNectarShooterRPMSetting());
 
             ui.update();
         }

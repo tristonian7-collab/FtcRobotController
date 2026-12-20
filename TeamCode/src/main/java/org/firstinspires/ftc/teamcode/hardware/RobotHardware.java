@@ -100,8 +100,9 @@ public class RobotHardware {
     public double nectarShooterTicksPerRev;
     public double targetNectarShooterRPM = 0.0;
 
-    // Nectar shooter speed setting (starts at DEFAULT_NECTAR_SHOOTER_RPM and can be adjusted during INIT).
-    private double nectarShooterRPMSetting = DEFAULT_NECTAR_SHOOTER_RPM;
+    // Nectar shooter speed while the flower is open (starts at
+    // DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM; TeleOp D-pad Up/Down adjusts it during INIT).
+    private double flowerOpenNectarShooterRPMSetting = DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM;
 
     public DcMotor feederMotor = null;
     public Servo   nectarFeederServo = null;
@@ -117,8 +118,11 @@ public class RobotHardware {
     public static final double FLOWER_SERVO_FULL_RANGE_DEGREES = 300.0;
     /** Angle the flower servo moves to when TeleOp X (cross) toggles it open. */
     public static final double FLOWER_SERVO_OPEN_DEGREES = 110.0;
-    /** While the flower is open, TeleOp runs both shooters at this fraction of their setting. */
-    public static final double FLOWER_OPEN_SHOOTER_SPEED_FACTOR = 0.2;
+    /**
+     * While the flower is open, TeleOp runs the NECTAR shooter at this speed (RPM) instead of
+     * {@link #DEFAULT_NECTAR_SHOOTER_RPM}. The pollen shooter speed does not change.
+     */
+    public static final double DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM = 11.0;
     public Servo   flowerServo = null;
 
 
@@ -851,14 +855,22 @@ public class RobotHardware {
         return targetNectarShooterRPM;
     }
 
-    /** Returns the nectar shooter speed setting in RPM. */
+    /** Returns the nectar shooter speed setting in RPM (always {@link #DEFAULT_NECTAR_SHOOTER_RPM}). */
     public double getNectarShooterRPMSetting() {
-        return nectarShooterRPMSetting;
+        return DEFAULT_NECTAR_SHOOTER_RPM;
     }
 
-    /** Adjusts the nectar shooter speed setting by {@code delta} (never below 0). Does not command motor. */
-    public void adjustNectarShooterRPMSetting(double delta) {
-        nectarShooterRPMSetting = Math.max(0.0, nectarShooterRPMSetting + delta);
+    /** Returns the nectar shooter speed used while the flower is open, in RPM. */
+    public double getFlowerOpenNectarShooterRPMSetting() {
+        return flowerOpenNectarShooterRPMSetting;
+    }
+
+    /**
+     * Adjusts the flower-open nectar shooter speed by {@code delta} (never below 0). Does not
+     * command the motor.
+     */
+    public void adjustFlowerOpenNectarShooterRPMSetting(double delta) {
+        flowerOpenNectarShooterRPMSetting = Math.max(0.0, flowerOpenNectarShooterRPMSetting + delta);
     }
 
     /**

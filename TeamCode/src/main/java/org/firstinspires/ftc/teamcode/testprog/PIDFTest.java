@@ -23,14 +23,15 @@ import java.util.Locale;
  * <ul>
  *   <li>RUN_NECTAR / RUN_POLLEN switch each shooter on/off; *_TARGET_RPM set its speed.</li>
  *   <li>*_P / *_I / *_D / *_F are pushed to the motor's velocity PIDF whenever they change.</li>
- *   <li>Flower open still scales the targets by
- *       {@link RobotHardware#FLOWER_OPEN_SHOOTER_SPEED_FACTOR}, as in the driver TeleOp.</li>
+ *   <li>Flower open switches the nectar target to
+ *       {@link RobotHardware#DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM} (pollen unchanged), as in the
+ *       driver TeleOp.</li>
  * </ul>
  * Laptop: join the Control Hub Wi-Fi, open http://192.168.43.1:8001, add the Configurables
  * widget (edit values) and the Graph widget (NectarTarget/NectarActual, PollenTarget/PollenActual
  * are streamed by {@link LaptopDashboard}). Requires {@link LaptopDashboard#ENABLED} = true.
  * <p>
- * The D-pad Up/Down nectar setting from the driver TeleOp is not used here (targets come from
+ * The D-pad Up/Down flower-open nectar setting from the driver TeleOp is not used here (targets come from
  * {@link PIDFTuning}). Gains changed here are NOT saved: copy the final values into
  * {@link RobotHardware#POLLEN_SHOOTER_PIDF} / {@link RobotHardware#NECTAR_SHOOTER_PIDF}, which
  * every other OpMode applies at init (and which seed this OpMode's starting gains).
@@ -258,13 +259,14 @@ public class PIDFTest extends LinearOpMode {
 
             // 7. Shooters: gains + targets come live from PIDFTuning (Panels Configurables).
             applyPidfIfChanged(log);
-            double shooterScale = flowerOpen ? RobotHardware.FLOWER_OPEN_SHOOTER_SPEED_FACTOR : 1.0;
             boolean runNectar = PIDFTuning.RUN_NECTAR;
             boolean runPollen = PIDFTuning.RUN_POLLEN;
-            robot.setTargetNectarShooterRPM(runNectar
-                    ? Math.max(0.0, PIDFTuning.NECTAR_TARGET_RPM) * shooterScale : 0.0);
+            double nectarTarget = flowerOpen
+                    ? RobotHardware.DEFAULT_FLOWER_OPEN_NECTAR_SHOOTER_RPM
+                    : Math.max(0.0, PIDFTuning.NECTAR_TARGET_RPM);
+            robot.setTargetNectarShooterRPM(runNectar ? nectarTarget : 0.0);
             robot.setTargetPollenShooterRPM(runPollen
-                    ? Math.max(0.0, PIDFTuning.POLLEN_TARGET_RPM) * shooterScale : 0.0);
+                    ? Math.max(0.0, PIDFTuning.POLLEN_TARGET_RPM) : 0.0);
             if (runNectar != lastRunNectar) {
                 log.add(runNectar ? "Nectar shooter ON (tuning)" : "Nectar shooter OFF (tuning)");
                 lastRunNectar = runNectar;

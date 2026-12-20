@@ -29,6 +29,8 @@ public class StateView implements TelemetryView {
         telemetry.addData("NectarShooter(Config/Target/Actual)", "%.1f -> %.1f -> %.1f RPM",
                 robot.getNectarShooterRPMSetting(), robot.getTargetNectarShooterRPM(),
                 robot.getNectarShooterRPM());
+        telemetry.addData("NectarShooter FlowerOpen", "%.1f RPM",
+                robot.getFlowerOpenNectarShooterRPMSetting());
         telemetry.addData("Shooter TicksPerRev (P/N)", "%.1f / %.1f",
                 robot.pollenShooterTicksPerRev, robot.nectarShooterTicksPerRev);
         telemetry.addData("Nectar Gate", robot.isNectarGatePresent()
