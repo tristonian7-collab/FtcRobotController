@@ -20,6 +20,9 @@ import java.util.Map;
  * <p>
  * The {@link CommandView} still records commands (see {@link #commands()}) but is not shown as a
  * view; {@link ControllerView} is not wired in. Bind either back with {@link #bind} if needed.
+ * <p>
+ * Laptop capture (Panels dashboard) is owned by {@link LaptopDashboard}; turn it on/off with
+ * {@link LaptopDashboard#ENABLED}.
  */
 public class RobotTelemetry {
 
@@ -31,6 +34,7 @@ public class RobotTelemetry {
     private final Gamepad gamepad;
     private final CommandView commandLog = new CommandView();
     private final Map<Mode, TelemetryView> views = new EnumMap<>(Mode.class);
+    private final LaptopDashboard laptop;
 
     private Mode mode = Mode.STATE;
     private boolean lastDpadRight = false;
@@ -42,6 +46,7 @@ public class RobotTelemetry {
                           RobotHardware robot, RobotVision vision) {
         this.telemetry = telemetry;
         this.gamepad = gamepad;
+        this.laptop = LaptopDashboard.init(robot);
         if (robot != null) {
             views.put(Mode.STATE, new StateView(robot));
         }
@@ -104,6 +109,7 @@ public class RobotTelemetry {
             telemetry.addLine(mode + ": not available in this OpMode");
         }
         telemetry.update();
+        laptop.capture();
     }
 
     private void pollToggle() {
