@@ -32,7 +32,8 @@ import java.util.Locale;
  * <p>
  * The D-pad Up/Down nectar setting from the driver TeleOp is not used here (targets come from
  * {@link PIDFTuning}). Gains changed here are NOT saved: copy the final values into
- * {@link RobotHardware}.
+ * {@link RobotHardware#POLLEN_SHOOTER_PIDF} / {@link RobotHardware#NECTAR_SHOOTER_PIDF}, which
+ * every other OpMode applies at init (and which seed this OpMode's starting gains).
  */
 @TeleOp(name = "PIDFTest", group = "Test")
 public class PIDFTest extends LinearOpMode {

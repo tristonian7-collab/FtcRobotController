@@ -7,6 +7,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
@@ -30,12 +31,23 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 public class RobotHardware {
 
     // --- Default Shooter Speed Constants (RPM) ---
-    /** Autonomous pollen speed (startPollenShooter, AprilTagAutonomous, EncoderTest). */
-    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 28.4;
-    /** TeleOp pollen speed (starting setting); autos keep DEFAULT_POLLEN_SHOOTER_RPM. */
-    public static final double TELEOP_POLLEN_SHOOTER_RPM = 25.5; // (2026-12-19)
+    /**
+     * Pollen speed: the single setting shared by every OpMode (TeleOp and all Autos).
+     * Only PIDFTest overrides it live. Change it here, nowhere else.
+     */
+    public static final double DEFAULT_POLLEN_SHOOTER_RPM = 25.5; // (2026-12-19)
     /** Nectar speed (only the TeleOps run the nectar shooter). */
     public static final double DEFAULT_NECTAR_SHOOTER_RPM = 27.0; // (2026-12-19)
+
+    // --- Shooter velocity PIDF (single source of truth, applied by init() for every OpMode) ---
+    // null = keep the motor controller's built-in (firmware default) gains.
+    // To set: tune in testprog/PIDFTest, then paste the final values here, e.g.
+    //   new PIDFCoefficients(P, I, D, F)
+    // init() writes these to the motors, which also overwrites any gains PIDFTest left on the hub.
+    /** Pollen shooter velocity PIDF (RUN_USING_ENCODER). null = firmware default. */
+    public static final PIDFCoefficients POLLEN_SHOOTER_PIDF = null;
+    /** Nectar shooter velocity PIDF (RUN_USING_ENCODER). null = firmware default. */
+    public static final PIDFCoefficients NECTAR_SHOOTER_PIDF = null;
 
     // --- Time-based drive calibration (single source of truth, shared by every Autonomous) ---
     public static final double DRIVE_SPEED = 0.5;
@@ -79,8 +91,8 @@ public class RobotHardware {
     public double pollenShooterTicksPerRev;
     public double targetPollenShooterRPM = 0.0;
 
-    // Pollen shooter speed setting used by TeleOp (starts at TELEOP_POLLEN_SHOOTER_RPM).
-    private double pollenShooterRPMSetting = TELEOP_POLLEN_SHOOTER_RPM;
+    // Pollen shooter speed setting used by TeleOp (starts at DEFAULT_POLLEN_SHOOTER_RPM).
+    private double pollenShooterRPMSetting = DEFAULT_POLLEN_SHOOTER_RPM;
 
     // --- Nectar Shooter (2nd flywheel) ---
     // Closed loop: encoder driven via DcMotorEx velocity control in RPM (RUN_USING_ENCODER).
@@ -239,6 +251,18 @@ public class RobotHardware {
         // Since nectar shooter is the exact same motor model with the exact same gearing as pollen shooter,
         // share pollenShooterTicksPerRev to prevent any Control Hub configuration type mismatches.
         nectarShooterTicksPerRev = pollenShooterTicksPerRev;
+
+        // Shooter velocity PIDF: same gains for every OpMode (see POLLEN/NECTAR_SHOOTER_PIDF).
+        applyShooterPidf(pollenShooter, POLLEN_SHOOTER_PIDF);
+        applyShooterPidf(nectarShooter, NECTAR_SHOOTER_PIDF);
+    }
+
+    /** Writes {@code pidf} as the motor's RUN_USING_ENCODER velocity gains; no-op if null. */
+    private static void applyShooterPidf(DcMotor motor, PIDFCoefficients pidf) {
+        if (pidf != null && motor instanceof DcMotorEx) {
+            ((DcMotorEx) motor).setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,
+                    new PIDFCoefficients(pidf));
+        }
     }
 
     /** Moves the flower servo to {@code degrees} from its 0-degree start, clamped to its range. */

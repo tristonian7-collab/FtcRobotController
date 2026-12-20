@@ -11,10 +11,12 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
  * <p>
  * Fields must stay {@code public static} and NOT final for Panels to edit them.
  * <p>
- * The P/I/D/F fields are filled from each motor's current (firmware) coefficients the first time
- * PIDFTest runs after the app starts, so nothing changes until you edit them. Refresh the
- * browser page to see those values. Edits are lost when the app restarts: copy final values
- * into {@link RobotHardware}.
+ * The P/I/D/F fields are filled from each motor's current coefficients the first time PIDFTest
+ * runs after the app starts (i.e. {@link RobotHardware#POLLEN_SHOOTER_PIDF} /
+ * {@link RobotHardware#NECTAR_SHOOTER_PIDF} if set, else the firmware defaults), so nothing
+ * changes until you edit them. Refresh the browser page to see those values. Edits are lost when
+ * the app restarts: copy final values into {@code RobotHardware.POLLEN_SHOOTER_PIDF} /
+ * {@code NECTAR_SHOOTER_PIDF} as {@code new PIDFCoefficients(P, I, D, F)}.
  * <p>
  * Tuning order (per shooter): P = I = D = 0, tune F until Actual sits on Target unloaded; keep
  * I = D = 0; then P ~= 0.1 x F and raise/lower it while firing bursts.
@@ -34,7 +36,7 @@ public class PIDFTuning {
     // --- Pollen shooter ---
     /** true = spin the pollen shooter at POLLEN_TARGET_RPM; false = stopped. */
     public static boolean RUN_POLLEN = false;
-    public static double POLLEN_TARGET_RPM = RobotHardware.TELEOP_POLLEN_SHOOTER_RPM;
+    public static double POLLEN_TARGET_RPM = RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM;
     public static double POLLEN_P = 0.0;
     public static double POLLEN_I = 0.0;
     public static double POLLEN_D = 0.0;

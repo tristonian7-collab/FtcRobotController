@@ -53,7 +53,13 @@ The shooting spots (from `hive_shot_log.md`) live in `hardware/ShotSpots.java`.
 
 Pollen shooter speed is closed-loop (RPM via `DcMotorEx` velocity). The only pollen shooter API is
 RPM; the old power-based API is gone. The shared default is
-`RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM` (27.5), used by every OpMode.
+`RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM` (25.5), the single setting used by every OpMode (TeleOp
+and all Autos). Only `testprog/PIDFTest` overrides it live (via `PIDFTuning`).
+
+Shooter velocity PIDF gains live in `RobotHardware.POLLEN_SHOOTER_PIDF` / `NECTAR_SHOOTER_PIDF`
+and are applied by `RobotHardware.init()` for every OpMode. `null` keeps the motor controller's
+firmware defaults. Tune with `testprog/PIDFTest`, then paste the final values there as
+`new PIDFCoefficients(P, I, D, F)`.
 
 Servo angles assume a 300 degree full range (`*_FULL_RANGE_DEGREES`), which is still an
 uncalibrated TODO. If a servo moves the wrong way, flip its direction in `RobotHardware.init`.
