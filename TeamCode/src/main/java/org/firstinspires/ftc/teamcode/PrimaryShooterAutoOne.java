@@ -29,10 +29,14 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  *    Leg 3: curve B5 -> C6 (161, 339) via (147, 268), heading 90 (chained with leg 2, no stop).
  * 5. Shot 2: fire immediately on arriving at C6 (no AprilTag check).
  * 6. Leg 4: curve C6 -> B6 (120, 341) via (135, 226), lowering the ramp while moving,
- *    leg 5: curve back to C6 (161, 341) via (134, 226), heading 90, then shot 3 (always) for
+ *    leg 5: curve back to C6 (161, 341) via (134, 226), heading 90, raising the ramp while moving, then shot 3 (always) for
  *    SHOT_3_DURATION_SECONDS.
  * 7. Leg 6: park, curve C6 -> A5 (24, 246) via (139, 246), heading 90, raising the ramp while
  *    moving.
+ * <p>
+ * TIME RULE: when only PARK_RESERVE_SECONDS of the AUTO_LENGTH_SECONDS period are left, whatever
+ * is running (driving, firing, waiting) is cut short and the robot goes straight to leg 6. If it
+ * is not at leg 6's start (C6) it drives a straight line to A5 instead.
  * <p>
  * GATE RULE: Autonomous only ever shoots through the POLLEN gate. The nectar gate is TeleOp-only
  * and stays closed for the whole run.
@@ -62,6 +66,15 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // How long to hold still at A1 (ramp down) before heading to C6.
     public static final long PICKUP_HOLD_MS = 1000; // 1 s at A1 (garden) so the intake can pick up the balls
 
+    // Length of the autonomous period, counted from PLAY.
+    public static final double AUTO_LENGTH_SECONDS = 30.0;
+
+    // With this much time left, drop everything and go straight to the last leg (park on A5).
+    public static final double PARK_RESERVE_SECONDS = 3.0;
+
+    // Robot counts as "at leg 6's start" (C6) if it is within this distance of it.
+    public static final double AT_PARK_LEG_START_CM = 25.0;
+
 
     // NOTE: Path coordinates are intentionally NOT defined here - see FILE RULE above.
     // ----------------------------
@@ -75,6 +88,14 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // True while runner.run() is driving (it updates the follower itself). Otherwise tick()
     // keeps the follower updated so the robot holds its pose during shots / waits.
     private boolean routeDriving = false;
+
+    // Started at PLAY; null during INIT.
+    private ElapsedTime autoTimer = null;
+    // True once the final park leg has started (the time rule no longer interrupts anything).
+    private boolean parking = false;
+
+    // Route segments (built in runOpMode, see FILE RULE).
+    private Route toA1, toC6, toB6, backToC6, toA5;
 
     @Override
     public void runOpMode() {
@@ -104,22 +125,22 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
         // --- Route, split where the robot stops to do something ---
         // Leg 1: C1 -> A1
-        Route toA1 = Route.start(152.0, 23.0, 270)
+        toA1 = Route.start(152.0, 23.0, 270)
                 .curve(18.0, 179.0, 25.0, 25.0, 270);
         // Leg 2: A1 -> B5, turning 270 -> 90; leg 3: B5 -> C6
-        Route toC6 = Route.start(25.0, 25.0, 270)
+        toC6 = Route.start(25.0, 25.0, 270)
                 .curve(111.0, 210.0, 66.0, 244.0, 270, 90)
-                .curve(147.0, 268.0, 161.0, 339.0, 90);
+                .curve(147.0, 268.0, 166.0, 334.0, 90);
         // Leg 4: C6 -> B6. Legs 4 and 5 are driven as SEPARATE segments: chained together they
         // end (161, 341) almost exactly where they start (161, 339), so the follower thinks the
         // path is already finished and skips it.
-        Route toB6 = Route.start(161.0, 339.0, 90)
+        toB6 = Route.start(161.0, 339.0, 90)
                 .curve(135.0, 226.0, 120.0, 341.0, 90);
         // Leg 5: B6 -> C6
-        Route backToC6 = Route.start(120.0, 341.0, 90)
-                .curve(134.0, 226.0, 161.0, 341.0, 90);
+        backToC6 = Route.start(120.0, 341.0, 90)
+                .curve(134.0, 226.0, 166.0, 334.0, 90);
         // Leg 6: C6 -> A5 (park)
-        Route toA5 = Route.start(161.0, 341.0, 90)
+        toA5 = Route.start(161.0, 341.0, 90)
                 .curve(139.0, 246.0, 24.0, 246.0, 90);
 
         // Builds the follower (zeroes the Pinpoint - robot must be still) and sets the start pose.
@@ -127,6 +148,8 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         try {
             runner.init(toA1);
             runner.setLoopListener(this::tick);
+            // Time rule: cut a drive short when it is time to park.
+            runner.setCancelCheck(this::timeToPark);
         } catch (IllegalStateException e) {
             // Most likely Foresight not tuned yet (see pedro/Constants.java).
             log.add("CANNOT RUN: %s", e.getMessage());
@@ -151,54 +174,11 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         vision.start(); // locks the alliance; light switches to the RUN rules
 
         if (opModeIsActive() && runner != null) {
+            autoTimer = new ElapsedTime();
             ui.setHeader("primaryshooterautoone: RUNNING");
 
-            log.add("Pollen shooter spin-up");
-            robot.startPollenShooter();
-
-            // Intake runs for the WHOLE run (on at PLAY, off at the very end).
-            log.add("Intake on (whole run)");
-            robot.startIntake();
-            // No fixed spin-up delay: firePollenShooter() waits for the flywheel to reach speed.
-
-            // --- Shot 1 (C1) ---
-            ui.setHeader("primaryshooterautoone: shot 1");
-            firePollenShooter();
-
-            // --- Leg 1: C1 -> A1, ramp swings down during the drive (non-blocking) ---
-            log.add("Ramp down (while moving)");
-            robot.deployRamp();
-            drive(toA1, "leg 1: C1 -> A1");
-
-            log.add("Hold %.1fs", PICKUP_HOLD_MS / 1000.0);
-            pause(PICKUP_HOLD_MS);
-
-            // --- Legs 2-3: A1 -> B5 -> C6, ramp swings up during the drive ---
-            log.add("Ramp up (while moving)");
-            robot.stowRamp();
-            drive(toC6, "legs 2-3: A1 -> B5 -> C6");
-
-            // --- Shot 2 (C6): fire immediately on arrival, no AprilTag check ---
-            ui.setHeader("primaryshooterautoone: shot 2");
-            firePollenShooter();
-
-            // --- Leg 4: C6 -> B6, ramp swings down during the drive (non-blocking) ---
-            log.add("Ramp down (while moving)");
-            robot.deployRamp();
-            drive(toB6, "leg 4: C6 -> B6");
-
-            // --- Leg 5: B6 -> C6 ---
-            drive(backToC6, "leg 5: B6 -> C6");
-
-            // --- Shot 3 (C6, end of leg 5) ---
-            ui.setHeader("primaryshooterautoone: shot 3");
-            firePollenShooter(SHOT_3_DURATION_SECONDS);
-
-            // --- Leg 6: park on A5 ---
-            ui.setHeader("primaryshooterautoone: parking");
-            log.add("Ramp up (while moving)");
-            robot.stowRamp();
-            drive(toA5, "leg 6: C6 -> A5 (park)");
+            runMainRoute(); // returns early when PARK_RESERVE_SECONDS are left
+            park();
 
             // Flywheel and intake run for the WHOLE run; stop both only at the very end.
             log.add("Intake off");
@@ -215,6 +195,107 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         vision.close();
     }
 
+    /**
+     * Everything before the last leg. Returns as soon as {@link #timeToPark()} is true; every
+     * blocking step (drive, fire, pause) also stops early then.
+     */
+    private void runMainRoute() {
+        log.add("Pollen shooter spin-up");
+        robot.startPollenShooter();
+
+        // Intake runs for the WHOLE run (on at PLAY, off at the very end).
+        log.add("Intake on (whole run)");
+        robot.startIntake();
+        // No fixed spin-up delay: firePollenShooter() waits for the flywheel to reach speed.
+
+        // --- Shot 1 (C1) ---
+        ui.setHeader("primaryshooterautoone: shot 1");
+        firePollenShooter();
+        if (timeToPark()) return;
+
+        // --- Leg 1: C1 -> A1, ramp swings down during the drive (non-blocking) ---
+        log.add("Ramp down (while moving)");
+        robot.deployRamp();
+        drive(toA1, "leg 1: C1 -> A1");
+        if (timeToPark()) return;
+
+        log.add("Hold %.1fs", PICKUP_HOLD_MS / 1000.0);
+        pause(PICKUP_HOLD_MS);
+        if (timeToPark()) return;
+
+        // --- Legs 2-3: A1 -> B5 -> C6, ramp swings up during the drive ---
+        log.add("Ramp up (while moving)");
+        robot.stowRamp();
+        drive(toC6, "legs 2-3: A1 -> B5 -> C6");
+        if (timeToPark()) return;
+
+        // --- Shot 2 (C6): fire immediately on arrival, no AprilTag check ---
+        ui.setHeader("primaryshooterautoone: shot 2");
+        firePollenShooter();
+        if (timeToPark()) return;
+
+        // --- Leg 4: C6 -> B6, ramp swings down during the drive (non-blocking) ---
+        log.add("Ramp down (while moving)");
+        robot.deployRamp();
+        drive(toB6, "leg 4: C6 -> B6");
+        if (timeToPark()) return;
+
+        // --- Leg 5: B6 -> C6, ramp swings up during the drive (non-blocking) ---
+        log.add("Ramp up (while moving)");
+        robot.stowRamp();
+        drive(backToC6, "leg 5: B6 -> C6");
+        if (timeToPark()) return;
+
+        // --- Shot 3 (C6, end of leg 5) ---
+        ui.setHeader("primaryshooterautoone: shot 3");
+        firePollenShooter(SHOT_3_DURATION_SECONDS);
+    }
+
+    /**
+     * Leg 6: park on A5, raising the ramp while moving. Runs normally after shot 3, or early when
+     * the time rule kicks in. If the robot is not at leg 6's start (C6), it drives a straight
+     * line to A5 instead of the planned curve.
+     */
+    private void park() {
+        if (!opModeIsActive()) return;
+        if (timeToPark()) {
+            log.add("%.1fs left - straight to last leg", AUTO_LENGTH_SECONDS - autoTimer.seconds());
+        }
+        parking = true; // from here on the time rule no longer interrupts anything
+
+        // Gate may have been left open if a shot was cut short.
+        robot.releasePollenFeeder();
+
+        ui.setHeader("primaryshooterautoone: parking");
+        log.add("Ramp up (while moving)");
+        robot.stowRamp();
+
+        double[] p = runner.poseCm();
+        double offStartCm = Math.hypot(p[0] - toA5.startXCm(), p[1] - toA5.startYCm());
+        if (offStartCm <= AT_PARK_LEG_START_CM) {
+            drive(toA5, "leg 6: C6 -> A5 (park)");
+        } else {
+            log.add("Not at C6 (%.0fcm off) - straight line to A5", offStartCm);
+            ui.setHeader("primaryshooterautoone: park (direct)");
+            routeDriving = true;
+            try {
+                runner.driveTo(24.0, 246.0, 90);
+            } finally {
+                routeDriving = false;
+            }
+            Follower follower = runner.follower();
+            if (!follower.holding()) {
+                follower.hold(follower.pose());
+            }
+        }
+    }
+
+    /** True once only PARK_RESERVE_SECONDS are left (and the park leg has not started yet). */
+    private boolean timeToPark() {
+        return !parking && autoTimer != null
+                && autoTimer.seconds() >= AUTO_LENGTH_SECONDS - PARK_RESERVE_SECONDS;
+    }
+
     /** Drives one route segment with Pedro (blocking), then holds the end pose. */
     private void drive(Route segment, String name) {
         log.add("Drive %s", name);
@@ -227,7 +308,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             routeDriving = false;
         }
         if (!ok && opModeIsActive()) {
-            log.add("%s: %s", name, runner.status());
+            log.add("%s: %s", name, timeToPark() ? "cut short (time to park)" : runner.status());
         }
         Follower follower = runner.follower();
         if (!follower.holding()) {
@@ -253,7 +334,9 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         robot.startPollenShooter();
         log.add("Waiting for pollen shooter %.2f +/- %.2f RPM",
                 RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM, RobotHardware.POLLEN_STABLE_TOLERANCE_RPM);
-        if (robot.waitForPollenShooterStable()) {
+        boolean stable = waitForPollenShooterStable();
+        if (timeToPark()) return; // nothing fired yet, gate still closed
+        if (stable) {
             log.add("Pollen shooter stable at %.2f RPM", robot.getPollenShooterRPM());
         } else if (opModeIsActive()) {
             log.add("Spin-up timeout (%.1fs), firing anyway at %.2f RPM",
@@ -268,7 +351,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
         log.add("Firing %.1fs", durationSeconds);
         ElapsedTime fireTimer = new ElapsedTime();
-        while (opModeIsActive() && fireTimer.seconds() < durationSeconds) {
+        while (opModeIsActive() && !timeToPark() && fireTimer.seconds() < durationSeconds) {
             robot.startIntake();
             robot.startPollenShooter();
             ui.setHeader("primaryshooterautoone: firing %.1f / %.1fs",
@@ -280,6 +363,31 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         log.add("Pollen gate closed");
         robot.releasePollenFeeder();
         pause(250); // let the gate finish closing
+    }
+
+    /**
+     * Same as {@link RobotHardware#waitForPollenShooterStable()} (same constants), but also gives
+     * up as soon as it is time to park.
+     */
+    private boolean waitForPollenShooterStable() {
+        if (robot.getTargetPollenShooterRPM() <= 0) return false;
+        ElapsedTime totalTimer = new ElapsedTime();
+        ElapsedTime inBandTimer = new ElapsedTime();
+        boolean wasInBand = false;
+        while (opModeIsActive() && !timeToPark()
+                && totalTimer.milliseconds() < RobotHardware.POLLEN_STABLE_MAX_WAIT_MS) {
+            boolean inBand = robot.isPollenShooterInStableBand();
+            if (inBand && !wasInBand) {
+                inBandTimer.reset(); // just (re)entered the band
+            }
+            if (inBand && inBandTimer.milliseconds() >= RobotHardware.POLLEN_STABLE_SETTLE_MS) {
+                return true;
+            }
+            wasInBand = inBand;
+            tick();
+            idle();
+        }
+        return false;
     }
 
     /**
@@ -300,7 +408,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
      */
     private void pause(long ms) {
         ElapsedTime timer = new ElapsedTime();
-        while (!isStopRequested() && timer.milliseconds() < ms) {
+        while (!isStopRequested() && !timeToPark() && timer.milliseconds() < ms) {
             tick();
             idle();
         }
