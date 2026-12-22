@@ -269,11 +269,17 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     private void firePollenShooter(double durationSeconds) {
         robot.startIntake();
 
-        // Speed based (not time based): hold the gate closed until the flywheel is at target speed.
+        // Speed based (not time based): hold the gate closed until the flywheel has SETTLED at
+        // target speed (default +/- POLLEN_STABLE_TOLERANCE_RPM for POLLEN_STABLE_SETTLE_MS).
         robot.startPollenShooter();
-        log.add("Waiting for pollen shooter %.1f RPM", RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM);
-        robot.waitForPollenShooterReady();
-        log.add("Pollen shooter at %.1f RPM", robot.getPollenShooterRPM());
+        log.add("Waiting for pollen shooter %.2f +/- %.2f RPM",
+                RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM, RobotHardware.POLLEN_STABLE_TOLERANCE_RPM);
+        if (robot.waitForPollenShooterStable()) {
+            log.add("Pollen shooter stable at %.2f RPM", robot.getPollenShooterRPM());
+        } else if (opModeIsActive()) {
+            log.add("Spin-up timeout (%.1fs), firing anyway at %.2f RPM",
+                    RobotHardware.POLLEN_STABLE_MAX_WAIT_MS / 1000.0, robot.getPollenShooterRPM());
+        }
 
         if (robot.isPollenGatePresent()) {
             log.add("Pollen gate open");

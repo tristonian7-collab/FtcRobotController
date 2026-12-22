@@ -932,6 +932,60 @@ public class RobotHardware {
         return isPollenShooterReady();
     }
 
+    /**
+     * Stable-fire band half-width, RELATIVE to the target speed (which autos set to
+     * {@link #DEFAULT_POLLEN_SHOOTER_RPM}): the band is target +/- this, so it follows any change
+     * to the default. Same unit as DEFAULT_POLLEN_SHOOTER_RPM.
+     */
+    public static double POLLEN_STABLE_TOLERANCE_RPM = 0.2;
+
+    /** How long the flywheel must stay continuously inside the stable band before firing. */
+    public static long POLLEN_STABLE_SETTLE_MS = 300;
+
+    /** True if the pollen shooter is within target +/- {@link #POLLEN_STABLE_TOLERANCE_RPM}. */
+    public boolean isPollenShooterInStableBand() {
+        if (targetPollenShooterRPM <= 0) return false;
+        return Math.abs(getPollenShooterRPM() - targetPollenShooterRPM)
+                <= POLLEN_STABLE_TOLERANCE_RPM;
+    }
+
+    /**
+     * Fallback: the longest {@link #waitForPollenShooterStable()} waits before giving up (the
+     * caller then fires anyway), so a flywheel that never settles cannot stall an auto.
+     */
+    public static long POLLEN_STABLE_MAX_WAIT_MS = 3000;
+
+    /**
+     * Blocks until the pollen shooter has stayed inside target +/- POLLEN_STABLE_TOLERANCE_RPM for
+     * POLLEN_STABLE_SETTLE_MS without leaving (leaving the band, e.g. overshoot, restarts the
+     * timer), running the loop hook every iteration. Gives up after POLLEN_STABLE_MAX_WAIT_MS or
+     * if the OpMode stops. Returns immediately if the shooter is not commanded on or has no
+     * velocity encoder.
+     *
+     * @return true if the flywheel settled at target speed, false on timeout / stop / no encoder
+     */
+    public boolean waitForPollenShooterStable() {
+        if (!(pollenShooter instanceof DcMotorEx) || pollenShooterTicksPerRev <= 0
+                || targetPollenShooterRPM <= 0) {
+            return false;
+        }
+        ElapsedTime totalTimer = new ElapsedTime();
+        ElapsedTime inBandTimer = new ElapsedTime();
+        boolean wasInBand = false;
+        while (isActive() && totalTimer.milliseconds() < POLLEN_STABLE_MAX_WAIT_MS) {
+            boolean inBand = isPollenShooterInStableBand();
+            if (inBand && !wasInBand) {
+                inBandTimer.reset(); // just (re)entered the band
+            }
+            if (inBand && inBandTimer.milliseconds() >= POLLEN_STABLE_SETTLE_MS) {
+                return true;
+            }
+            wasInBand = inBand;
+            tick();
+        }
+        return false;
+    }
+
     /** Returns the pollen shooter speed setting (same unit as {@link #DEFAULT_POLLEN_SHOOTER_RPM}). */
     public double getPollenShooterRPMSetting() {
         return pollenShooterRPMSetting;
