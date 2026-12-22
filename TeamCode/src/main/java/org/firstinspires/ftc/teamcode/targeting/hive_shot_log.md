@@ -1,7 +1,7 @@
 # Hive Shot Log
 
-Source of the `SHOT_SPOTS` table in `MecanumStraferChassis.java` (used by Square). If you add or
-change a reading here, update `SHOT_SPOTS` to match.
+Source of the `SPOTS` table in `targeting/ShotSpots.java` (used by Square, Auto and the status
+light). If you add or change a reading here, update `SPOTS` to match.
 
 ## How to read it
 
@@ -16,7 +16,34 @@ for every tag group?" below).
 
 ---
 
-## Log 2 - 2026-12-12 evening (latest, used by the code)
+## Log 3 - new camera position (latest, used by the code)
+
+The camera was moved on the robot, so Logs 1-2 no longer apply and are kept only for reference.
+
+Rows 1-2 only, up to 3 sets per tile. A2 and F2 can't hit. Rows 3-4, A5 and F5 can't hit, and
+C3, C4, D3, D4 are under the HIVE frame. Made / Tried and Score were not filled in on this sheet.
+Positive numbers were written unsigned. Each set is a separate spot in the code (`C1.1`, `C1.2`, ...).
+
+| TILE | Set | los (cm) | brg (deg) | yaw (deg) |
+|------|-----|----------|-----------|-----------|
+| C1   | 1   | 119.7    | +6.3      | -6.8      |
+| C1   | 2   | 118.0    | -11.7     | -20.6     |
+| D1   | 2   | 122.7    | +10.4     | -0.3      |
+| D1   | 3   | 122.4    | +22.1     | +10.2     |
+| E1   | 1   | 98.6     | +5.8      | +10.1     |
+| E1   | 2   | 97.0     | +6.3      | +15.1     |
+| E2   | 1   | 93.2     | +11.6     | +26.5     |
+
+No data: A1, B1, F1, B2, C2, D2, and the sets not listed above.
+
+### Transcription notes
+- D1 set 1 was scribbled out on the sheet, so it's left out.
+- A "0" is written next to C1, C2 and E2 (outside the table). Its meaning isn't on the sheet; it may
+  mean 0 shots scored from that tile. If so, the C1 and E2 spots should be removed.
+
+---
+
+## Log 2 - 2026-12-12 evening (old camera position, superseded)
 
 Hive: RED (the original sheet header says "Alliance: Blue"; recorded as red per the team).
 
@@ -68,7 +95,7 @@ Rows 5-6 only (D5, E5, A6, B6, C6, D6). The readings are identical to the same t
 
 ---
 
-## What the data says
+## What the data says (Logs 1-2, old camera position)
 
 - **Distance window:** every tile scored from `los` 79-106 cm with the same flywheel speed, so no
   distance-based shooter speed is needed in this range.

@@ -37,27 +37,19 @@ public final class ShotSpots {
     public static final double CM_PER_YAW_DEG = 1.0;
 
     /**
-     * Spots from hive_shot_log.md (Log 2, 2026-12-12), all 2/3 or better. Values are relative to
-     * the tag group in view (so the tile names are just labels). Unsigned values on the sheet
-     * (yaw of D5/A6/B6/C6, brg of C6) are assumed +. Keep in sync with hive_shot_log.md.
+     * Spots from hive_shot_log.md (Log 3, new camera position). Each logged set is its own spot,
+     * labelled tile.set. Values are relative to the tag group in view (so the tile names are just
+     * labels). Positive values were written unsigned on the sheet. Made / Tried was not recorded
+     * for this log. Keep in sync with hive_shot_log.md.
      */
     public static final Spot[] SPOTS = {
-            new Spot("B1",  90.9,  +7.2,  -7.8), // 3/4
-            new Spot("C1",  94.1, +14.4,  +7.9), // 4/4
-            new Spot("D1",  99.4,  +6.5, +16.7), // 4/4
-            new Spot("E1", 105.3,  +3.8, +24.1), // 3/4
-            new Spot("B2",  91.2, +11.0, -11.2), // 4/4
-            new Spot("D2",  79.1,  +8.1, +15.2), // 3/4
-            new Spot("E2",  98.1,  +9.9, +31.2), // 4/4
-            new Spot("B5",  88.4, +14.1, +27.3), // 4/4
-            new Spot("C5",  81.0, +13.1, +18.2), // 3/4
-            new Spot("D5",  94.4, +12.3, +11.8), // 3/4
-            new Spot("E5",  96.0,  +9.6, -15.0), // 2/3
-            new Spot("A6", 101.8,  -0.3, +14.8), // 3/4
-            new Spot("B6",  95.5, +11.6, +13.5), // 4/4
-            new Spot("C6",  91.0, +14.0,  +8.0), // 4/4
-            new Spot("D6",  96.4,  +3.8,  -9.8), // 4/4
-            new Spot("E6", 103.6,  +0.2, -15.2), // 3/4
+            new Spot("C1.1", 119.7,  +6.3,  -6.8),
+            new Spot("C1.2", 118.0, -11.7, -20.6),
+            new Spot("D1.2", 122.7, +10.4,  -0.3),
+            new Spot("D1.3", 122.4, +22.1, +10.2),
+            new Spot("E1.1",  98.6,  +5.8, +10.1),
+            new Spot("E1.2",  97.0,  +6.3, +15.1),
+            new Spot("E2.1",  93.2, +11.6, +26.5),
     };
 
     private ShotSpots() {
