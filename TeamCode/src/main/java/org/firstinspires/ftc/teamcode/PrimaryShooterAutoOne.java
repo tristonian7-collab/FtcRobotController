@@ -6,8 +6,6 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.hardware.RobotVision;
-import org.firstinspires.ftc.teamcode.targeting.ShotSpots;
-import org.firstinspires.ftc.teamcode.targeting.ShotAligner;
 import org.firstinspires.ftc.teamcode.telemetry.CommandView;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 
@@ -31,9 +29,8 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  *    the shot and go straight to parking.
  * 6. Park on A5: forward 1 tile (C6 -> C5), then right 2 tiles (C5 -> A5).
  * <p>
- * Before each shot the robot aligns on the closest logged shooting spot with {@link ShotAligner}
- * (same code as TeleOp Square), for up to ALIGN_TIMEOUT_SECONDS. If no full alliance tag group is
- * in view it skips alignment quickly and shoots from where it is.
+ * NO TARGETING: Autonomous never auto-aligns on a shooting spot; every shot is taken from where
+ * the fixed-distance path leaves the robot.
  * <p>
  * GATE RULE: Autonomous only ever shoots through the POLLEN gate. The nectar gate is TeleOp-only
  * and stays closed for the whole run.
@@ -64,9 +61,6 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // How long to watch for an AprilTag at C6 before skipping the 2nd shot and parking.
     public static final double C6_APRILTAG_WAIT_SECONDS = 0.5;
 
-    // Max time to spend aligning on a shooting spot before each shot.
-    public static final double ALIGN_TIMEOUT_SECONDS = 2.0;
-
     // Extra power added to RobotHardware.DRIVE_SPEED for forward/backward legs only
     // (0.5 + 0.5 = 1.0 = full power). Strafes are unchanged.
     public static final double FORWARD_BACKWARD_EXTRA_POWER = 0.5;
@@ -79,7 +73,6 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
     private final RobotHardware robot = new RobotHardware();
     private final RobotVision vision = new RobotVision();
-    private final ShotAligner aligner = new ShotAligner(robot, vision);
     private RobotTelemetry ui;
     private CommandView log;
 
@@ -257,13 +250,6 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     private void firePollenShooter() {
         robot.startIntake();
 
-        // Square up on the closest logged shooting spot (no-op if no full tag group is in view).
-        ui.setHeader("primaryshooterautoone: aligning");
-        boolean aligned = aligner.alignBlocking(this, ALIGN_TIMEOUT_SECONDS, this::tick);
-        ShotSpots.Spot spot = aligner.getSpot();
-        log.add(aligned ? "Aligned on %s" : spot != null ? "Align timeout (%s)" : "No tag group - no align",
-                spot != null ? spot.tile : "");
-
         // Speed based (not time based): hold the gate closed until the flywheel is at target speed.
         robot.startPollenShooter();
         log.add("Waiting for pollen shooter %.1f RPM", RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM);
@@ -295,7 +281,6 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     /** One loop's worth of non-blocking housekeeping: refresh vision, render the Driver Hub. */
     private void tick() {
         vision.update();
-        aligner.updateStatus(); // GREEN / ORANGE targeting light
         ui.update();
     }
 
