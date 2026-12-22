@@ -27,9 +27,9 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * 3. Hold at A1 for PICKUP_HOLD_MS.
  * 4. Leg 2: curve A1 -> B5 (66, 244) via (111, 210), turning 270 -> 90, raising the ramp while moving.
  *    Leg 3: curve B5 -> C6 (161, 339) via (147, 268), heading 90 (chained with leg 2, no stop).
- * 5. At C6 watch for an AprilTag for up to C6_APRILTAG_WAIT_SECONDS; shoot only if one is seen.
+ * 5. Shot 2: fire immediately on arriving at C6 (no AprilTag check).
  * 6. Leg 4: curve C6 -> B6 (120, 341) via (135, 226), lowering the ramp while moving,
- *    leg 5: line back to C6 (161, 341), heading 90, then shot 3 (always) for
+ *    leg 5: curve back to C6 (161, 341) via (134, 226), heading 90, then shot 3 (always) for
  *    SHOT_3_DURATION_SECONDS.
  * 7. Leg 6: park, curve C6 -> A5 (24, 246) via (139, 246), heading 90, raising the ramp while
  *    moving.
@@ -54,16 +54,14 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     public static final long INIT_GATE_DELAY_MS = 2000;
 
     // How long to run the intake + pollen shooter with the pollen gate open, per shot.
-    public static final double SHOOT_DURATION_SECONDS = 3.0;
+    public static final double SHOOT_DURATION_SECONDS = 2.5;
 
     // How long shot 3 (end of leg 5, back at C6) fires.
-    public static final double SHOT_3_DURATION_SECONDS = 4.0;
+    public static final double SHOT_3_DURATION_SECONDS = 2.5;
 
     // How long to hold still at A1 (ramp down) before heading to C6.
-    public static final long PICKUP_HOLD_MS = 250; // was 1000: it dragged at A1 too long
+    public static final long PICKUP_HOLD_MS = 1000; // 1 s at A1 (garden) so the intake can pick up the balls
 
-    // How long to watch for an AprilTag at C6 before skipping the 2nd shot.
-    public static final double C6_APRILTAG_WAIT_SECONDS = 0.5;
 
     // NOTE: Path coordinates are intentionally NOT defined here - see FILE RULE above.
     // ----------------------------
@@ -119,7 +117,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
                 .curve(135.0, 226.0, 120.0, 341.0, 90);
         // Leg 5: B6 -> C6
         Route backToC6 = Route.start(120.0, 341.0, 90)
-                .line(161.0, 341.0, 90);
+                .curve(134.0, 226.0, 161.0, 341.0, 90);
         // Leg 6: C6 -> A5 (park)
         Route toA5 = Route.start(161.0, 341.0, 90)
                 .curve(139.0, 246.0, 24.0, 246.0, 90);
@@ -180,28 +178,9 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             robot.stowRamp();
             drive(toC6, "legs 2-3: A1 -> B5 -> C6");
 
-            // Only take the 2nd shot if an AprilTag is seen within C6_APRILTAG_WAIT_SECONDS.
-            log.add("Watching for code (%.1fs)", C6_APRILTAG_WAIT_SECONDS);
-            boolean codeSeen = false;
-            ElapsedTime tagTimer = new ElapsedTime();
-            while (opModeIsActive() && tagTimer.seconds() < C6_APRILTAG_WAIT_SECONDS) {
-                ui.setHeader("primaryshooterautoone: watching for code %.1f / %.1fs",
-                        tagTimer.seconds(), C6_APRILTAG_WAIT_SECONDS);
-                tick();
-                if (vision.isCodeSeen()) {
-                    codeSeen = true;
-                    break;
-                }
-                idle();
-            }
-
-            if (codeSeen) {
-                log.add("Code SEEN - shot 2");
-                ui.setHeader("primaryshooterautoone: shot 2");
-                firePollenShooter();
-            } else {
-                log.add("Code NOT seen in %.1fs - skip shot 2", C6_APRILTAG_WAIT_SECONDS);
-            }
+            // --- Shot 2 (C6): fire immediately on arrival, no AprilTag check ---
+            ui.setHeader("primaryshooterautoone: shot 2");
+            firePollenShooter();
 
             // --- Leg 4: C6 -> B6, ramp swings down during the drive (non-blocking) ---
             log.add("Ramp down (while moving)");
