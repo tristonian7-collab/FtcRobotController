@@ -48,6 +48,8 @@ public class RouteRunner {
     private BooleanSupplier cancelCheck = () -> false;
     private Runnable loopListener = null;
     private boolean cancelled = false;
+    /** Fixed time limit per chained path for the current run; NaN = use the length formula. */
+    private double pathTimeoutOverrideS = Double.NaN;
 
     public RouteRunner(LinearOpMode op) {
         this.op = op;
@@ -104,6 +106,19 @@ public class RouteRunner {
 
     public Follower follower() {
         return follower;
+    }
+
+    /**
+     * Same as {@link #run(Route)}, but every chained path in this route gets a fixed time limit of
+     * {@code pathTimeoutS} seconds instead of PATH_TIMEOUT_BASE_S + PATH_TIMEOUT_PER_CM_S * length.
+     */
+    public boolean run(Route route, double pathTimeoutS) {
+        pathTimeoutOverrideS = pathTimeoutS;
+        try {
+            return run(route);
+        } finally {
+            pathTimeoutOverrideS = Double.NaN;
+        }
     }
 
     /**
@@ -192,7 +207,9 @@ public class RouteRunner {
 
     private boolean followPath(Path path, String name, double lengthCm) {
         follower.follow(path);
-        double timeout = PATH_TIMEOUT_BASE_S + PATH_TIMEOUT_PER_CM_S * lengthCm;
+        double timeout = Double.isNaN(pathTimeoutOverrideS)
+                ? PATH_TIMEOUT_BASE_S + PATH_TIMEOUT_PER_CM_S * lengthCm
+                : pathTimeoutOverrideS;
         ElapsedTime timer = new ElapsedTime();
         while (active() && follower.following()) {
             follower.update();

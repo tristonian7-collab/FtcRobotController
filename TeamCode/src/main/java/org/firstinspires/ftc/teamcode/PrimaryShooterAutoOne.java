@@ -26,10 +26,12 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * 2. Leg 1: curve C1 -> A1 (via 18, 179), heading 270, lowering the ramp while moving.
  * 3. Hold at A1 for PICKUP_HOLD_MS.
  * 4. Leg 2: curve A1 -> B5 (66, 244) via (111, 210), turning 270 -> 90, raising the ramp while moving.
- *    Leg 3: curve B5 -> C6 (161, 339) via (147, 268), heading 90 (chained with leg 2, no stop).
- * 5. Shot 2: fire immediately on arriving at C6 (no AprilTag check).
- * 6. Leg 4: curve C6 -> B6 (120, 341) via (135, 226), lowering the ramp while moving,
- *    leg 5: curve back to C6 (161, 341) via (134, 226), heading 90, raising the ramp while moving, then shot 3 (always) for
+ *    Leg 3: curve B5 -> C6 (166, 325) via (147, 268), heading 90 (chained with leg 2, no stop).
+ * 5. Shot 2: on arriving at C6, look for one of OUR alliance's AprilTags for up to
+ *    C6_TEAM_TAG_WAIT_SECONDS. Seen: fire. Not seen: skip the rest and go straight to park (leg 6).
+ * 6. Leg 4: curve C6 (166, 325) -> B6 (120, 341) via (135, 226), lowering the ramp while moving,
+ *    then hold at B6 for B6_INTAKE_HOLD_MS with the intake running (flower pickup),
+ *    leg 5: curve back to C6 (166, 325) via (134, 226), heading 90, raising the ramp while moving, then shot 3 (always) for
  *    SHOT_3_DURATION_SECONDS.
  * 7. Leg 6: park, curve C6 -> A5 (24, 246) via (139, 246), heading 90, raising the ramp while
  *    moving.
@@ -75,6 +77,24 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // Robot counts as "at leg 6's start" (C6) if it is within this distance of it.
     public static final double AT_PARK_LEG_START_CM = 25.0;
 
+    // Time limit per leg (seconds). If a leg is not finished by then, the robot holds where it is
+    // and the auto moves on. Leg 6 (park) uses RouteRunner's default (2 s + 0.02 s per cm).
+    public static final double LEG_1_TIMEOUT_S = 4.0;     // C1 -> A1
+    public static final double LEGS_2_3_TIMEOUT_S = 8.0;  // A1 -> B5 -> C6 (one chained path)
+    public static final double LEG_4_TIMEOUT_S = 2.0;     // C6 -> B6
+    public static final double LEG_5_TIMEOUT_S = 2.0;     // B6 -> C6
+
+    // How long to look for our alliance's AprilTag at C6 before giving up on shot 2 and parking.
+    public static final double C6_TEAM_TAG_WAIT_SECONDS = 1.0;
+
+    // How long to hold at B6 (ramp down, intake on) to pick up the flower before leg 5.
+    public static final long B6_INTAKE_HOLD_MS = 2000;
+
+    // Fire window for this auto: the gate opens once the pollen shooter has stayed within
+    // target +/- this many RPM for RobotHardware.POLLEN_STABLE_SETTLE_MS (max wait
+    // RobotHardware.POLLEN_STABLE_MAX_WAIT_MS). Other autos keep RobotHardware's own tolerance.
+    public static final double FIRE_TOLERANCE_RPM = 0.5;
+
 
     // NOTE: Path coordinates are intentionally NOT defined here - see FILE RULE above.
     // ----------------------------
@@ -101,11 +121,15 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     public void runOpMode() {
         robot.init(hardwareMap);
         robot.attach(this);
+        // Vision first (same as the other autos): maps the status light and shows the alliance
+        // color right away in INIT. Home (guide/PS) switches RED <-> BLUE in the INIT loop.
+        vision.init(hardwareMap, /* enableLiveView = */ true);
+        vision.setAlliance(RobotVision.Alliance.RED);
 
         ui = new RobotTelemetry(telemetry, gamepad1, robot, vision);
         log = ui.commands();
         robot.setLoopHook(this::tick);
-        ui.setHeader("primaryshooterautoone: INIT");
+        ui.setHeader("primaryshooterautoone: INIT | Team: %s", vision.getAlliance());
 
         log.add("Waiting %.1fs before setting gates", INIT_GATE_DELAY_MS / 1000.0);
         pause(INIT_GATE_DELAY_MS);
@@ -118,7 +142,6 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         log.add("Ramp start (stowed + 15deg back)");
         robot.autoStartRamp();
 
-        vision.init(hardwareMap, /* enableLiveView = */ true);
         if (!vision.isCameraAvailable()) {
             log.add("Vision init failed");
         }
@@ -130,17 +153,17 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         // Leg 2: A1 -> B5, turning 270 -> 90; leg 3: B5 -> C6
         toC6 = Route.start(25.0, 25.0, 270)
                 .curve(111.0, 210.0, 66.0, 244.0, 270, 90)
-                .curve(147.0, 268.0, 166.0, 334.0, 90);
+                .curve(147.0, 268.0, 166.0, 325.0, 90);
         // Leg 4: C6 -> B6. Legs 4 and 5 are driven as SEPARATE segments: chained together they
-        // end (161, 341) almost exactly where they start (161, 339), so the follower thinks the
+        // end (166, 325) exactly where they start (166, 325), so the follower thinks the
         // path is already finished and skips it.
-        toB6 = Route.start(161.0, 339.0, 90)
+        toB6 = Route.start(166.0, 325.0, 90)
                 .curve(135.0, 226.0, 120.0, 341.0, 90);
         // Leg 5: B6 -> C6
         backToC6 = Route.start(120.0, 341.0, 90)
-                .curve(134.0, 226.0, 166.0, 334.0, 90);
+                .curve(134.0, 226.0, 166.0, 325.0, 90);
         // Leg 6: C6 -> A5 (park)
-        toA5 = Route.start(161.0, 341.0, 90)
+        toA5 = Route.start(166.0, 325.0, 90)
                 .curve(139.0, 246.0, 24.0, 246.0, 90);
 
         // Builds the follower (zeroes the Pinpoint - robot must be still) and sets the start pose.
@@ -216,7 +239,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         // --- Leg 1: C1 -> A1, ramp swings down during the drive (non-blocking) ---
         log.add("Ramp down (while moving)");
         robot.deployRamp();
-        drive(toA1, "leg 1: C1 -> A1");
+        drive(toA1, "leg 1: C1 -> A1", LEG_1_TIMEOUT_S);
         if (timeToPark()) return;
 
         log.add("Hold %.1fs", PICKUP_HOLD_MS / 1000.0);
@@ -226,10 +249,16 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         // --- Legs 2-3: A1 -> B5 -> C6, ramp swings up during the drive ---
         log.add("Ramp up (while moving)");
         robot.stowRamp();
-        drive(toC6, "legs 2-3: A1 -> B5 -> C6");
+        drive(toC6, "legs 2-3: A1 -> B5 -> C6", LEGS_2_3_TIMEOUT_S);
         if (timeToPark()) return;
 
-        // --- Shot 2 (C6): fire immediately on arrival, no AprilTag check ---
+        // --- Shot 2 (C6): only if our alliance's AprilTag is seen; otherwise go park right away ---
+        if (!waitForTeamTag(C6_TEAM_TAG_WAIT_SECONDS)) {
+            log.add("%s tag NOT seen in %.1fs - skip shot 2, park now",
+                    vision.getAlliance(), C6_TEAM_TAG_WAIT_SECONDS);
+            return;
+        }
+        log.add("%s tag SEEN - shot 2", vision.getAlliance());
         ui.setHeader("primaryshooterautoone: shot 2");
         firePollenShooter();
         if (timeToPark()) return;
@@ -237,13 +266,20 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         // --- Leg 4: C6 -> B6, ramp swings down during the drive (non-blocking) ---
         log.add("Ramp down (while moving)");
         robot.deployRamp();
-        drive(toB6, "leg 4: C6 -> B6");
+        drive(toB6, "leg 4: C6 -> B6", LEG_4_TIMEOUT_S);
+        if (timeToPark()) return;
+
+        // Hold at B6 with the intake running to pick up the flower.
+        robot.startIntake();
+        log.add("Intake at B6 %.1fs", B6_INTAKE_HOLD_MS / 1000.0);
+        ui.setHeader("primaryshooterautoone: intake at B6");
+        pause(B6_INTAKE_HOLD_MS);
         if (timeToPark()) return;
 
         // --- Leg 5: B6 -> C6, ramp swings up during the drive (non-blocking) ---
         log.add("Ramp up (while moving)");
         robot.stowRamp();
-        drive(backToC6, "leg 5: B6 -> C6");
+        drive(backToC6, "leg 5: B6 -> C6", LEG_5_TIMEOUT_S);
         if (timeToPark()) return;
 
         // --- Shot 3 (C6, end of leg 5) ---
@@ -298,12 +334,20 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
     /** Drives one route segment with Pedro (blocking), then holds the end pose. */
     private void drive(Route segment, String name) {
+        drive(segment, name, Double.NaN);
+    }
+
+    /**
+     * Same as {@link #drive(Route, String)} with a fixed time limit (seconds); NaN = RouteRunner's
+     * default (2 s + 0.02 s per cm). On timeout the robot holds where it is and the auto moves on.
+     */
+    private void drive(Route segment, String name, double timeoutS) {
         log.add("Drive %s", name);
         ui.setHeader("primaryshooterautoone: %s", name);
         routeDriving = true;
         boolean ok;
         try {
-            ok = runner.run(segment);
+            ok = Double.isNaN(timeoutS) ? runner.run(segment) : runner.run(segment, timeoutS);
         } finally {
             routeDriving = false;
         }
@@ -333,7 +377,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         // target speed (default +/- POLLEN_STABLE_TOLERANCE_RPM for POLLEN_STABLE_SETTLE_MS).
         robot.startPollenShooter();
         log.add("Waiting for pollen shooter %.2f +/- %.2f RPM",
-                RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM, RobotHardware.POLLEN_STABLE_TOLERANCE_RPM);
+                RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM, FIRE_TOLERANCE_RPM);
         boolean stable = waitForPollenShooterStable();
         if (timeToPark()) return; // nothing fired yet, gate still closed
         if (stable) {
@@ -366,8 +410,27 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     }
 
     /**
-     * Same as {@link RobotHardware#waitForPollenShooterStable()} (same constants), but also gives
-     * up as soon as it is time to park.
+     * Looks for one of OUR alliance's AprilTags (alliance picked in INIT) for up to
+     * {@code seconds}, robot holding its pose. Returns true as soon as one is seen.
+     */
+    private boolean waitForTeamTag(double seconds) {
+        log.add("Looking for %s tag (%.1fs)", vision.getAlliance(), seconds);
+        ElapsedTime timer = new ElapsedTime();
+        while (opModeIsActive() && !timeToPark() && timer.seconds() < seconds) {
+            ui.setHeader("primaryshooterautoone: looking for %s tag %.1f / %.1fs",
+                    vision.getAlliance(), timer.seconds(), seconds);
+            tick();
+            if (vision.isAllianceSeen(vision.getAlliance())) {
+                return true;
+            }
+            idle();
+        }
+        return false;
+    }
+
+    /**
+     * Same idea as {@link RobotHardware#waitForPollenShooterStable()} (same settle time and max
+     * wait), but with this auto's FIRE_TOLERANCE_RPM, and it gives up as soon as it is time to park.
      */
     private boolean waitForPollenShooterStable() {
         if (robot.getTargetPollenShooterRPM() <= 0) return false;
@@ -376,7 +439,8 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         boolean wasInBand = false;
         while (opModeIsActive() && !timeToPark()
                 && totalTimer.milliseconds() < RobotHardware.POLLEN_STABLE_MAX_WAIT_MS) {
-            boolean inBand = robot.isPollenShooterInStableBand();
+            boolean inBand = Math.abs(robot.getPollenShooterRPM() - robot.getTargetPollenShooterRPM())
+                    <= FIRE_TOLERANCE_RPM;
             if (inBand && !wasInBand) {
                 inBandTimer.reset(); // just (re)entered the band
             }
