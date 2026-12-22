@@ -1,49 +1,47 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.pedropathing.follower.Follower;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 import org.firstinspires.ftc.teamcode.hardware.RobotVision;
+import org.firstinspires.ftc.teamcode.pedro.Route;
+import org.firstinspires.ftc.teamcode.pedro.RouteRunner;
 import org.firstinspires.ftc.teamcode.telemetry.CommandView;
 import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
 
 /**
  * Autonomous OpMode named "primaryshooterautoone".
  * <p>
- * Start: tile C1, robot's PHYSICAL FRONT facing the far wall (row 6). Field grid per the game
- * manual (section 9.4): columns A-F left to right and rows 1-6 audience to far wall, as seen from
- * the audience. One TILE = 24in (~61cm).
+ * Driven with Pedro Pathing ({@link Route} / {@link RouteRunner}). Positions are cm from the A1
+ * corner (+x toward columns B..F, +y toward the far wall), headings in degrees (90 = facing the
+ * far wall, 270 = facing the audience). See pedro/ROUTES.md.
  * <p>
- * Path (physical directions):
+ * Start: C1 at (152, 23), heading 270 (facing the audience).
+ * <p>
+ * Path:
  * 1. Ramp UP during INIT. On PLAY, spin up the pollen shooter, then shoot (C1).
- * 2. Forward half a tile + 15cm, then left 3 tiles (to the column A wall) while lowering the
- *    ramp, then back half a tile + 30cm into the A1 corner.
- * 3. Hold in place for PICKUP_HOLD_MS.
- * 4. Go straight from the corner to the starting position (right 3 tiles, same row - no
- *    forward/backward move), raising the ramp while moving.
- * 5. Forward 4.5 tiles (stopping half a tile short of the wall), rotate 180 degrees (now
- *    facing the audience), back half a tile into C6, then watch for an
- *    AprilTag for up to C6_APRILTAG_WAIT_SECONDS. Shoot only if one is seen; otherwise skip
- *    the shot and go straight to parking.
- * 6. Park on A5: forward 1 tile (C6 -> C5), then right 2 tiles (C5 -> A5).
- * <p>
- * NO TARGETING: Autonomous never auto-aligns on a shooting spot; every shot is taken from where
- * the fixed-distance path leaves the robot.
+ * 2. Leg 1: curve C1 -> A1 (via 18, 179), heading 270, lowering the ramp while moving.
+ * 3. Hold at A1 for PICKUP_HOLD_MS.
+ * 4. Leg 2: curve A1 -> B5 (66, 244) via (111, 210), turning 270 -> 90, raising the ramp while moving.
+ *    Leg 3: curve B5 -> C6 (via 147, 268), heading 90 (chained with leg 2, no stop).
+ * 5. At C6 watch for an AprilTag for up to C6_APRILTAG_WAIT_SECONDS; shoot only if one is seen.
+ * 6. Leg 4: curve C6 -> B6 (120, 341) via (135, 270), leg 5: line back to C6 (149, 341), heading 90.
+ * 7. Leg 6: park, curve C6 -> A5 (24, 246) via (139, 246), heading 90.
  * <p>
  * GATE RULE: Autonomous only ever shoots through the POLLEN gate. The nectar gate is TeleOp-only
  * and stays closed for the whole run.
  * <p>
- * DIRECTION NOTE: RobotHardware's "forward" is the robot's physical BACK (and so its left/right
- * are swapped too). Every move below calls the OPPOSITE RobotHardware method from the physical
- * direction in its log line, e.g. physical forward = moveBackward().
+ * ODOMETRY RULE: Pedro owns the Pinpoint. Do NOT call {@code robot.updateOdometry()} here, and
+ * do not use RobotHardware's blocking move/turn helpers.
  * <p>
  * All Driver Hub output goes through {@link RobotTelemetry}; D-pad Right/Left cycle the views at any time.
  * <p>
- * FILE RULE: Movement distances are NOT declared as constants at the top of this file. Each
- * distance lives in a local variable declared right next to the movement that uses it, so the
- * path can be read (and tuned) top-to-bottom in one place.
+ * FILE RULE: Path coordinates are NOT declared as constants at the top of this file. Each leg's
+ * points live right next to the code that drives it, so the path can be read (and tuned)
+ * top-to-bottom in one place.
  */
 @Autonomous(name = "primaryshooterautoone", group = "StarterBot")
 public class PrimaryShooterAutoOne extends LinearOpMode {
@@ -55,26 +53,24 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // How long to run the intake + pollen shooter with the pollen gate open, per shot.
     public static final double SHOOT_DURATION_SECONDS = 3.0;
 
-    // How long to hold still at A1 (ramp down) before heading back to the starting position.
+    // How long to hold still at A1 (ramp down) before heading to C6.
     public static final long PICKUP_HOLD_MS = 1000;
 
-    // How long to watch for an AprilTag at C6 before skipping the 2nd shot and parking.
+    // How long to watch for an AprilTag at C6 before skipping the 2nd shot.
     public static final double C6_APRILTAG_WAIT_SECONDS = 0.5;
 
-    // Extra power added to RobotHardware.DRIVE_SPEED for forward/backward legs only
-    // (0.5 + 0.5 = 1.0 = full power). Strafes are unchanged.
-    public static final double FORWARD_BACKWARD_EXTRA_POWER = 0.5;
-
-    // Extra power added to RobotHardware.TURN_SPEED for the 180-degree spin (0.33 + 0.5 = 0.83).
-    public static final double TURN_EXTRA_POWER = 0.5;
-
-    // NOTE: Movement distances are intentionally NOT defined here - see FILE RULE above.
+    // NOTE: Path coordinates are intentionally NOT defined here - see FILE RULE above.
     // ----------------------------
 
     private final RobotHardware robot = new RobotHardware();
     private final RobotVision vision = new RobotVision();
     private RobotTelemetry ui;
     private CommandView log;
+    private RouteRunner runner;
+
+    // True while runner.run() is driving (it updates the follower itself). Otherwise tick()
+    // keeps the follower updated so the robot holds its pose during shots / waits.
+    private boolean routeDriving = false;
 
     @Override
     public void runOpMode() {
@@ -102,6 +98,33 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             log.add("Vision init failed");
         }
 
+        // --- Route, split where the robot stops to do something ---
+        // Leg 1: C1 -> A1
+        Route toA1 = Route.start(152.0, 23.0, 270)
+                .curve(18.0, 179.0, 25.0, 25.0, 270);
+        // Leg 2: A1 -> B5, turning 270 -> 90; leg 3: B5 -> C6
+        Route toC6 = Route.start(25.0, 25.0, 270)
+                .curve(111.0, 210.0, 66.0, 244.0, 270, 90)
+                .curve(147.0, 268.0, 150.0, 342.0, 90);
+        // Leg 4: C6 -> B6, leg 5: B6 -> C6
+        Route c6Loop = Route.start(150.0, 342.0, 90)
+                .curve(135.0, 270.0, 120.0, 341.0, 90)
+                .line(149.0, 341.0, 90);
+        // Leg 6: C6 -> A5 (park)
+        Route toA5 = Route.start(149.0, 341.0, 90)
+                .curve(139.0, 246.0, 24.0, 246.0, 90);
+
+        // Builds the follower (zeroes the Pinpoint - robot must be still) and sets the start pose.
+        runner = new RouteRunner(this);
+        try {
+            runner.init(toA1);
+            runner.setLoopListener(this::tick);
+        } catch (IllegalStateException e) {
+            // Most likely Foresight not tuned yet (see pedro/Constants.java).
+            log.add("CANNOT RUN: %s", e.getMessage());
+            runner = null;
+        }
+
         // INIT loop: keep telemetry live and the D-pad view toggle responsive before PLAY.
         // Home (guide/PS) toggles the alliance RED <-> BLUE (status light shows it).
         boolean lastHome = false;
@@ -112,14 +135,14 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
                 log.add("Alliance -> %s", vision.getAlliance());
             }
             lastHome = home;
-            ui.setHeader("primaryshooterautoone: INIT | Team: %s (Home to switch)",
-                    vision.getAlliance());
+            ui.setHeader("primaryshooterautoone: INIT | Team: %s (Home to switch)%s",
+                    vision.getAlliance(), runner == null ? " | ROUTE NOT READY" : "");
             tick();
             idle();
         }
         vision.start(); // locks the alliance; light switches to the RUN rules
 
-        if (opModeIsActive()) {
+        if (opModeIsActive() && runner != null) {
             ui.setHeader("primaryshooterautoone: RUNNING");
 
             log.add("Pollen shooter spin-up");
@@ -134,61 +157,18 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             ui.setHeader("primaryshooterautoone: shot 1");
             firePollenShooter();
 
-            // --- To column A and pick up ---
-            double toPickupForwardCm = 45.0; // half a TILE + 15cm
-            log.add("Real-forward %.0fcm", toPickupForwardCm);
-            robot.moveBackward(toPickupForwardCm, FORWARD_BACKWARD_EXTRA_POWER);
-            robot.stopDrive();
-            pause(250);
-
-            // Ramp swings down DURING the side move (setPosition() is non-blocking).
+            // --- Leg 1: C1 -> A1, ramp swings down during the drive (non-blocking) ---
             log.add("Ramp down (while moving)");
             robot.deployRamp();
-            double toColumnALeftCm = 233.0; // 3 TILES (to the column A wall)
-            log.add("Real-left %.0fcm (to column A)", toColumnALeftCm);
-            robot.moveRight(toColumnALeftCm);
-            robot.stopDrive();
-            pause(250);
-
-            double toA1BackCm = 60.0; // half a TILE + 30cm extra, into the A1 corner
-            log.add("Real-back %.0fcm (to A1 corner)", toA1BackCm);
-            robot.moveForward(toA1BackCm, FORWARD_BACKWARD_EXTRA_POWER);
-            robot.stopDrive();
-            pause(250);
+            drive(toA1, "leg 1: C1 -> A1");
 
             log.add("Hold %.1fs", PICKUP_HOLD_MS / 1000.0);
             pause(PICKUP_HOLD_MS);
 
-            // --- Corner -> starting position: one straight sideways move ---
-            // A1 and the starting position are in the same row, so no forward/backward move.
-            // Ramp swings up during the move.
+            // --- Legs 2-3: A1 -> B5 -> C6, ramp swings up during the drive ---
             log.add("Ramp up (while moving)");
             robot.stowRamp();
-            double toStartRightCm = 233.0; // 3 TILES, straight back to the starting position
-            log.add("Real-right %.0fcm (corner -> start)", toStartRightCm);
-            robot.moveLeft(toStartRightCm);
-            robot.stopDrive();
-            pause(250);
-
-            // --- C1 -> C6 ---
-            // Stop half a TILE short of C6 so the robot has room to turn without hitting the wall.
-            double toC6ForwardCm = 275.0; // 4.5 TILES, row 1 -> half a tile short of C6
-            log.add("Real-forward %.0fcm (short of C6)", toC6ForwardCm);
-            robot.moveBackward(toC6ForwardCm, FORWARD_BACKWARD_EXTRA_POWER);
-            robot.stopDrive();
-            pause(250);
-
-            // --- Turn around, back into C6, and shoot ---
-            double rotateDeg = 220.0; // commanded turn (was 200) to land a true 180deg
-            log.add("Rotate %.0fdeg (for 180deg)", rotateDeg);
-            robot.turnLeft(rotateDeg, TURN_EXTRA_POWER);
-
-            // Now facing the audience, so physical BACK is toward the far wall / C6.
-            double intoC6BackCm = 30.0; // half a TILE -> C6
-            log.add("Real-back %.0fcm (to C6)", intoC6BackCm);
-            robot.moveForward(intoC6BackCm, FORWARD_BACKWARD_EXTRA_POWER);
-            robot.stopDrive();
-            pause(250);
+            drive(toC6, "legs 2-3: A1 -> B5 -> C6");
 
             // Only take the 2nd shot if an AprilTag is seen within C6_APRILTAG_WAIT_SECONDS.
             log.add("Watching for code (%.1fs)", C6_APRILTAG_WAIT_SECONDS);
@@ -213,20 +193,12 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
                 log.add("Code NOT seen in %.1fs - skip shot 2", C6_APRILTAG_WAIT_SECONDS);
             }
 
-            // --- Park on A5 ---
-            // Now facing the audience: row 5 is physically FORWARD, column A is to the RIGHT.
-            // Step off the far wall first so the long strafe doesn't scrape it.
-            ui.setHeader("primaryshooterautoone: parking");
-            double parkForwardCm = 61.0; // 1 TILE, C6 -> C5
-            log.add("Park: real-forward %.0fcm (to C5)", parkForwardCm);
-            robot.moveBackward(parkForwardCm, FORWARD_BACKWARD_EXTRA_POWER);
-            robot.stopDrive();
-            pause(250);
+            // --- Legs 4-5: C6 -> B6 -> C6 ---
+            drive(c6Loop, "legs 4-5: C6 -> B6 -> C6");
 
-            double parkRightCm = 122.0; // 2 TILES, C5 -> A5
-            log.add("Park: real-right %.0fcm (to A5)", parkRightCm);
-            robot.moveLeft(parkRightCm);
-            robot.stopDrive();
+            // --- Leg 6: park on A5 ---
+            ui.setHeader("primaryshooterautoone: parking");
+            drive(toA5, "leg 6: C6 -> A5 (park)");
 
             // Flywheel and intake run for the WHOLE run; stop both only at the very end.
             log.add("Intake off");
@@ -236,10 +208,31 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
             log.add("Done");
             ui.setHeader("primaryshooterautoone: done");
-            pause(500);
+            // Keep holding the park pose until the period ends.
+            pause(30_000);
         }
 
         vision.close();
+    }
+
+    /** Drives one route segment with Pedro (blocking), then holds the end pose. */
+    private void drive(Route segment, String name) {
+        log.add("Drive %s", name);
+        ui.setHeader("primaryshooterautoone: %s", name);
+        routeDriving = true;
+        boolean ok;
+        try {
+            ok = runner.run(segment);
+        } finally {
+            routeDriving = false;
+        }
+        if (!ok && opModeIsActive()) {
+            log.add("%s: %s", name, runner.status());
+        }
+        Follower follower = runner.follower();
+        if (!follower.holding()) {
+            follower.hold(follower.pose());
+        }
     }
 
     /**
@@ -278,8 +271,14 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         pause(250); // let the gate finish closing
     }
 
-    /** One loop's worth of non-blocking housekeeping: refresh vision, render the Driver Hub. */
+    /**
+     * One loop's worth of non-blocking housekeeping: keep the follower holding its pose (when not
+     * already driven by the RouteRunner, and only after PLAY), refresh vision, render the Driver Hub.
+     */
     private void tick() {
+        if (!routeDriving && runner != null && runner.follower() != null && opModeIsActive()) {
+            runner.follower().update();
+        }
         vision.update();
         ui.update();
     }
