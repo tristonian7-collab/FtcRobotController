@@ -26,10 +26,13 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * 2. Leg 1: curve C1 -> A1 (via 18, 179), heading 270, lowering the ramp while moving.
  * 3. Hold at A1 for PICKUP_HOLD_MS.
  * 4. Leg 2: curve A1 -> B5 (66, 244) via (111, 210), turning 270 -> 90, raising the ramp while moving.
- *    Leg 3: curve B5 -> C6 (via 147, 268), heading 90 (chained with leg 2, no stop).
+ *    Leg 3: curve B5 -> C6 (161, 339) via (147, 268), heading 90 (chained with leg 2, no stop).
  * 5. At C6 watch for an AprilTag for up to C6_APRILTAG_WAIT_SECONDS; shoot only if one is seen.
- * 6. Leg 4: curve C6 -> B6 (120, 341) via (135, 270), leg 5: line back to C6 (149, 341), heading 90.
- * 7. Leg 6: park, curve C6 -> A5 (24, 246) via (139, 246), heading 90.
+ * 6. Leg 4: curve C6 -> B6 (120, 341) via (135, 226), lowering the ramp while moving,
+ *    leg 5: line back to C6 (161, 341), heading 90, then shot 3 (always) for
+ *    SHOT_3_DURATION_SECONDS.
+ * 7. Leg 6: park, curve C6 -> A5 (24, 246) via (139, 246), heading 90, raising the ramp while
+ *    moving.
  * <p>
  * GATE RULE: Autonomous only ever shoots through the POLLEN gate. The nectar gate is TeleOp-only
  * and stays closed for the whole run.
@@ -53,8 +56,11 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // How long to run the intake + pollen shooter with the pollen gate open, per shot.
     public static final double SHOOT_DURATION_SECONDS = 3.0;
 
+    // How long shot 3 (end of leg 5, back at C6) fires.
+    public static final double SHOT_3_DURATION_SECONDS = 4.0;
+
     // How long to hold still at A1 (ramp down) before heading to C6.
-    public static final long PICKUP_HOLD_MS = 1000;
+    public static final long PICKUP_HOLD_MS = 250; // was 1000: it dragged at A1 too long
 
     // How long to watch for an AprilTag at C6 before skipping the 2nd shot.
     public static final double C6_APRILTAG_WAIT_SECONDS = 0.5;
@@ -105,13 +111,17 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         // Leg 2: A1 -> B5, turning 270 -> 90; leg 3: B5 -> C6
         Route toC6 = Route.start(25.0, 25.0, 270)
                 .curve(111.0, 210.0, 66.0, 244.0, 270, 90)
-                .curve(147.0, 268.0, 150.0, 342.0, 90);
-        // Leg 4: C6 -> B6, leg 5: B6 -> C6
-        Route c6Loop = Route.start(150.0, 342.0, 90)
-                .curve(135.0, 270.0, 120.0, 341.0, 90)
-                .line(149.0, 341.0, 90);
+                .curve(147.0, 268.0, 161.0, 339.0, 90);
+        // Leg 4: C6 -> B6. Legs 4 and 5 are driven as SEPARATE segments: chained together they
+        // end (161, 341) almost exactly where they start (161, 339), so the follower thinks the
+        // path is already finished and skips it.
+        Route toB6 = Route.start(161.0, 339.0, 90)
+                .curve(135.0, 226.0, 120.0, 341.0, 90);
+        // Leg 5: B6 -> C6
+        Route backToC6 = Route.start(120.0, 341.0, 90)
+                .line(161.0, 341.0, 90);
         // Leg 6: C6 -> A5 (park)
-        Route toA5 = Route.start(149.0, 341.0, 90)
+        Route toA5 = Route.start(161.0, 341.0, 90)
                 .curve(139.0, 246.0, 24.0, 246.0, 90);
 
         // Builds the follower (zeroes the Pinpoint - robot must be still) and sets the start pose.
@@ -193,11 +203,22 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
                 log.add("Code NOT seen in %.1fs - skip shot 2", C6_APRILTAG_WAIT_SECONDS);
             }
 
-            // --- Legs 4-5: C6 -> B6 -> C6 ---
-            drive(c6Loop, "legs 4-5: C6 -> B6 -> C6");
+            // --- Leg 4: C6 -> B6, ramp swings down during the drive (non-blocking) ---
+            log.add("Ramp down (while moving)");
+            robot.deployRamp();
+            drive(toB6, "leg 4: C6 -> B6");
+
+            // --- Leg 5: B6 -> C6 ---
+            drive(backToC6, "leg 5: B6 -> C6");
+
+            // --- Shot 3 (C6, end of leg 5) ---
+            ui.setHeader("primaryshooterautoone: shot 3");
+            firePollenShooter(SHOT_3_DURATION_SECONDS);
 
             // --- Leg 6: park on A5 ---
             ui.setHeader("primaryshooterautoone: parking");
+            log.add("Ramp up (while moving)");
+            robot.stowRamp();
             drive(toA5, "leg 6: C6 -> A5 (park)");
 
             // Flywheel and intake run for the WHOLE run; stop both only at the very end.
@@ -241,6 +262,11 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
      * the whole run. The pollen shooter is left spinning.
      */
     private void firePollenShooter() {
+        firePollenShooter(SHOOT_DURATION_SECONDS);
+    }
+
+    /** Same as {@link #firePollenShooter()}, firing for {@code durationSeconds}. */
+    private void firePollenShooter(double durationSeconds) {
         robot.startIntake();
 
         // Speed based (not time based): hold the gate closed until the flywheel is at target speed.
@@ -255,13 +281,13 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
             pause(500);
         }
 
-        log.add("Firing %.1fs", SHOOT_DURATION_SECONDS);
+        log.add("Firing %.1fs", durationSeconds);
         ElapsedTime fireTimer = new ElapsedTime();
-        while (opModeIsActive() && fireTimer.seconds() < SHOOT_DURATION_SECONDS) {
+        while (opModeIsActive() && fireTimer.seconds() < durationSeconds) {
             robot.startIntake();
             robot.startPollenShooter();
             ui.setHeader("primaryshooterautoone: firing %.1f / %.1fs",
-                    fireTimer.seconds(), SHOOT_DURATION_SECONDS);
+                    fireTimer.seconds(), durationSeconds);
             tick();
             idle();
         }

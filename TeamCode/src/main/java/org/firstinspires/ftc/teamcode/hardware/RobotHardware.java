@@ -888,14 +888,23 @@ public class RobotHardware {
     }
 
     /**
-     * Checks whether the pollen shooter flywheel has reached target speed within the specified tolerance.
+     * Hard cap: the pollen shooter is never "ready" (so autos never open the gate) while the
+     * flywheel is above this speed, even if it is within tolerance of the target.
+     */
+    public static double POLLEN_SHOOTER_MAX_FIRE_RPM = 26.0;
+
+    /**
+     * Checks whether the pollen shooter flywheel has reached target speed within the specified
+     * tolerance, and is not above {@link #POLLEN_SHOOTER_MAX_FIRE_RPM}.
      *
      * @param toleranceRPM Maximum allowed deviation from target RPM (default 3.0 RPM)
-     * @return true if motor RPM is within tolerance of target RPM
+     * @return true if motor RPM is within tolerance of target RPM and at or below the hard cap
      */
     public boolean isPollenShooterReady(double toleranceRPM) {
         if (targetPollenShooterRPM <= 0) return false;
-        return Math.abs(getPollenShooterRPM() - targetPollenShooterRPM) <= toleranceRPM;
+        double rpm = getPollenShooterRPM();
+        return Math.abs(rpm - targetPollenShooterRPM) <= toleranceRPM
+                && rpm <= POLLEN_SHOOTER_MAX_FIRE_RPM;
     }
 
     /** Checks whether the pollen shooter flywheel is within default tolerance (3.0 RPM) of target speed. */
