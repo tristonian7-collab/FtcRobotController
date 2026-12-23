@@ -24,7 +24,8 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * Path:
  * 1. Ramp UP during INIT. On PLAY, spin up the pollen shooter, then shoot (C1).
  * 2. Leg 1: curve C1 -> A1 (via 18, 179), heading 270, lowering the ramp while moving.
- * 3. Hold at A1 for PICKUP_HOLD_MS.
+ * 3. Hold at A1 for PICKUP_HOLD_MS, then jiggle (back A1_JIGGLE_CM, forward A1_JIGGLE_CM) to push
+ *    the balls into the feeder.
  * 4. Leg 2: curve A1 -> B5 (66, 244) via (111, 210), turning 270 -> 90, raising the ramp while moving.
  *    Leg 3: curve B5 -> C6 (166, 325) via (147, 268), heading 90 (chained with leg 2, no stop).
  * 5. Shot 2: on arriving at C6, look for one of OUR alliance's AprilTags for up to
@@ -65,8 +66,15 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // How long shot 3 (end of leg 5, back at C6) fires.
     public static final double SHOT_3_DURATION_SECONDS = 2.5;
 
-    // How long to hold still at A1 (ramp down) before heading to C6.
-    public static final long PICKUP_HOLD_MS = 1000; // 1 s at A1 (garden) so the intake can pick up the balls
+    // How long to hold still at A1 (garden, ramp down) before the jiggle.
+    // DO NOT just shorten the A1 stop: the balls need time to move into the feeder. 0.6 s of
+    // holding + the jiggle below replaces the old 1.0 s plain hold.
+    public static final long PICKUP_HOLD_MS = 600;
+
+    // A1 jiggle after the hold: drive BACK this far (away from the wall), then FORWARD the same
+    // distance, to push the balls into the feeder. Each half gets half of A1_JIGGLE_SECONDS.
+    public static final double A1_JIGGLE_CM = 5.0;
+    public static final double A1_JIGGLE_SECONDS = 0.5;
 
     // Length of the autonomous period, counted from PLAY.
     public static final double AUTO_LENGTH_SECONDS = 30.0;
@@ -80,14 +88,18 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     // Time limit per leg (seconds). If a leg is not finished by then, the robot holds where it is
     // and the auto moves on. Leg 6 (park) uses RouteRunner's default (2 s + 0.02 s per cm).
     public static final double LEG_1_TIMEOUT_S = 4.0;     // C1 -> A1
-    public static final double LEGS_2_3_TIMEOUT_S = 8.0;  // A1 -> B5 -> C6 (one chained path)
+    public static final double LEGS_2_3_TIMEOUT_S = 6.5;  // A1 -> B5 -> C6 (one chained path)
     public static final double LEG_4_TIMEOUT_S = 2.0;     // C6 -> B6
     public static final double LEG_5_TIMEOUT_S = 2.0;     // B6 -> C6
 
     // How long to look for our alliance's AprilTag at C6 before giving up on shot 2 and parking.
+    // DO NOT shorten this or move the tag check into the drive: tags are not reliably detected
+    // while moving (motion blur), so the robot must be stopped at C6 while it looks. The wait
+    // already ends the moment the tag is seen; the full time is only used when no tag is found.
     public static final double C6_TEAM_TAG_WAIT_SECONDS = 1.0;
 
     // How long to hold at B6 (ramp down, intake on) to pick up the flower before leg 5.
+    // DO NOT shorten: the intake needs the full time to pull the flower in.
     public static final long B6_INTAKE_HOLD_MS = 2000;
 
     // Fire window for this auto: the gate opens once the pollen shooter has stayed within
@@ -229,11 +241,12 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         // Intake runs for the WHOLE run (on at PLAY, off at the very end).
         log.add("Intake on (whole run)");
         robot.startIntake();
-        // No fixed spin-up delay: firePollenShooter() waits for the flywheel to reach speed.
+        // The pollen shooter now runs at its default speed for the WHOLE run, so only shot 1 waits
+        // for the initial spin-up; shots 2 and 3 open the gate right away.
 
-        // --- Shot 1 (C1) ---
+        // --- Shot 1 (C1): wait for the initial spin-up ---
         ui.setHeader("primaryshooterautoone: shot 1");
-        firePollenShooter();
+        firePollenShooter(SHOOT_DURATION_SECONDS, /* waitForSpeed = */ true);
         if (timeToPark()) return;
 
         // --- Leg 1: C1 -> A1, ramp swings down during the drive (non-blocking) ---
@@ -244,6 +257,10 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
         log.add("Hold %.1fs", PICKUP_HOLD_MS / 1000.0);
         pause(PICKUP_HOLD_MS);
+        if (timeToPark()) return;
+
+        // Jiggle: back then forward A1_JIGGLE_CM to push the balls into the feeder.
+        jiggle(A1_JIGGLE_CM, A1_JIGGLE_SECONDS);
         if (timeToPark()) return;
 
         // --- Legs 2-3: A1 -> B5 -> C6, ramp swings up during the drive ---
@@ -260,7 +277,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         }
         log.add("%s tag SEEN - shot 2", vision.getAlliance());
         ui.setHeader("primaryshooterautoone: shot 2");
-        firePollenShooter();
+        firePollenShooter(SHOOT_DURATION_SECONDS, /* waitForSpeed = */ false);
         if (timeToPark()) return;
 
         // --- Leg 4: C6 -> B6, ramp swings down during the drive (non-blocking) ---
@@ -284,7 +301,7 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
         // --- Shot 3 (C6, end of leg 5) ---
         ui.setHeader("primaryshooterautoone: shot 3");
-        firePollenShooter(SHOT_3_DURATION_SECONDS);
+        firePollenShooter(SHOT_3_DURATION_SECONDS, /* waitForSpeed = */ false);
     }
 
     /**
@@ -326,6 +343,24 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
         }
     }
 
+    /**
+     * Drives straight BACK {@code distanceCm} (opposite the way the robot faces) and then straight
+     * FORWARD to where it started, keeping the heading. Built from the robot's actual pose. The
+     * two moves are separate segments: one chained path ending where it starts would be skipped.
+     */
+    private void jiggle(double distanceCm, double totalSeconds) {
+        double[] p = runner.poseCm(); // x cm, y cm, heading deg
+        double h = Math.toRadians(p[2]);
+        double backX = p[0] - distanceCm * Math.cos(h);
+        double backY = p[1] - distanceCm * Math.sin(h);
+        log.add("Jiggle %.0fcm back + forward", distanceCm);
+        Route back = Route.start(p[0], p[1], p[2]).line(backX, backY, p[2]);
+        drive(back, "A1 jiggle: back", totalSeconds / 2);
+        if (timeToPark()) return;
+        Route forward = Route.start(backX, backY, p[2]).line(p[0], p[1], p[2]);
+        drive(forward, "A1 jiggle: forward", totalSeconds / 2);
+    }
+
     /** True once only PARK_RESERVE_SECONDS are left (and the park leg has not started yet). */
     private boolean timeToPark() {
         return !parking && autoTimer != null
@@ -361,39 +396,38 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
     }
 
     /**
-     * Fires through the POLLEN gate: intake on, open the pollen gate, run intake + pollen shooter
-     * for SHOOT_DURATION_SECONDS, then close the gate. The intake is NOT stopped here - it runs for
+     * Fires through the POLLEN gate: intake on, (optionally) wait for the flywheel to settle, open
+     * the pollen gate, run intake + pollen shooter for {@code durationSeconds}, then close the gate. The intake is NOT stopped here - it runs for
      * the whole run. The pollen shooter is left spinning.
      */
-    private void firePollenShooter() {
-        firePollenShooter(SHOOT_DURATION_SECONDS);
-    }
-
-    /** Same as {@link #firePollenShooter()}, firing for {@code durationSeconds}. */
-    private void firePollenShooter(double durationSeconds) {
+    private void firePollenShooter(double durationSeconds, boolean waitForSpeed) {
         robot.startIntake();
+        robot.startPollenShooter(); // already running all run; re-command is a no-op
 
-        // Speed based (not time based): hold the gate closed until the flywheel has SETTLED at
-        // target speed (default +/- POLLEN_STABLE_TOLERANCE_RPM for POLLEN_STABLE_SETTLE_MS).
-        robot.startPollenShooter();
-        log.add("Waiting for pollen shooter %.2f +/- %.2f RPM",
-                RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM, FIRE_TOLERANCE_RPM);
-        boolean stable = waitForPollenShooterStable();
-        if (timeToPark()) return; // nothing fired yet, gate still closed
-        if (stable) {
-            log.add("Pollen shooter stable at %.2f RPM", robot.getPollenShooterRPM());
-        } else if (opModeIsActive()) {
-            log.add("Spin-up timeout (%.1fs), firing anyway at %.2f RPM",
-                    RobotHardware.POLLEN_STABLE_MAX_WAIT_MS / 1000.0, robot.getPollenShooterRPM());
+        if (waitForSpeed) {
+            // Initial spin-up only: hold the gate closed until the flywheel has SETTLED at target
+            // speed (+/- FIRE_TOLERANCE_RPM for POLLEN_STABLE_SETTLE_MS, max POLLEN_STABLE_MAX_WAIT_MS).
+            log.add("Waiting for pollen shooter %.2f +/- %.2f RPM",
+                    RobotHardware.DEFAULT_POLLEN_SHOOTER_RPM, FIRE_TOLERANCE_RPM);
+            boolean stable = waitForPollenShooterStable();
+            if (timeToPark()) return; // nothing fired yet, gate still closed
+            if (stable) {
+                log.add("Pollen shooter stable at %.2f RPM", robot.getPollenShooterRPM());
+            } else if (opModeIsActive()) {
+                log.add("Spin-up timeout (%.1fs), firing anyway at %.2f RPM",
+                        RobotHardware.POLLEN_STABLE_MAX_WAIT_MS / 1000.0, robot.getPollenShooterRPM());
+            }
+        } else {
+            log.add("No speed wait, firing at %.2f RPM", robot.getPollenShooterRPM());
         }
 
         if (robot.isPollenGatePresent()) {
             log.add("Pollen gate open");
             robot.pressPollenFeeder();
-            pause(500);
+            // No separate settle pause: the gate opening time counts inside durationSeconds.
         }
 
-        log.add("Firing %.1fs", durationSeconds);
+        log.add("Firing %.1fs (gate open time)", durationSeconds);
         ElapsedTime fireTimer = new ElapsedTime();
         while (opModeIsActive() && !timeToPark() && fireTimer.seconds() < durationSeconds) {
             robot.startIntake();
@@ -406,7 +440,8 @@ public class PrimaryShooterAutoOne extends LinearOpMode {
 
         log.add("Pollen gate closed");
         robot.releasePollenFeeder();
-        pause(250); // let the gate finish closing
+        // No wait for the gate to finish closing: the servo keeps moving on its own while the
+        // robot drives off to the next leg.
     }
 
     /**
