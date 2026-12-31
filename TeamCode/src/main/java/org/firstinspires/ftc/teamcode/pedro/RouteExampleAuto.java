@@ -10,7 +10,7 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
  * into {@link #route()}, add actions with {@code .then(...)} where the robot should stop and do
  * something, and run it.
  */
-@Autonomous(name = "Route: Part 1 C1 to A1", group = "Pedro")
+//@Autonomous(name = "Route: Part 1 C1 to A1", group = "Pedro")
 public class RouteExampleAuto extends LinearOpMode {
 
     static Route route() {

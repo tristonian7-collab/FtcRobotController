@@ -35,7 +35,7 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * distance lives in a local variable declared right next to the movement that uses it, so the
  * path can be read (and tuned) top-to-bottom in one place.
  */
-@Autonomous(name = "primaryshooterautotwo", group = "StarterBot")
+//@Autonomous(name = "primaryshooterautotwo", group = "StarterBot")
 public class PrimaryShooterAutoTwo extends LinearOpMode {
 
     // --- Adjustable Constants ---
