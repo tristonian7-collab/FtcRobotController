@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
 
-@TeleOp(name = "Flower Thing Test")
+//@TeleOp(name = "Flower Thing Test")
 public class FlowerThingTest extends LinearOpMode {
 
     public CRServo CRServo1 = null;

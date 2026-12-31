@@ -19,7 +19,7 @@ import org.firstinspires.ftc.teamcode.hardware.RobotHardware;
  * (averaged) rather than "peak" (a single noisy sample can read high).
  * Copy the F values into RobotHardware.NECTAR_F / POLLEN_F.
  */
-@TeleOp(name = "Flywheel Max Speed Test", group = "Test")
+//@TeleOp(name = "Flywheel Max Speed Test", group = "Test")
 public class FlywheelMaxSpeedTest extends LinearOpMode {
 
     /** Max signed 16-bit output of the REV hub velocity controller. */

@@ -23,7 +23,7 @@ import org.firstinspires.ftc.teamcode.telemetry.RobotTelemetry;
  * the audience wall (its right side points at column A), and keep it still during INIT (the
  * odometry zeroes then).
  */
-@TeleOp(name = "detectortest", group = "Drive")
+//@TeleOp(name = "detectortest", group = "Drive")
 public class DetectorTest extends MecanumStraferChassis {
 
     /** Where the robot is placed for INIT. Position = the centre of this tile. */

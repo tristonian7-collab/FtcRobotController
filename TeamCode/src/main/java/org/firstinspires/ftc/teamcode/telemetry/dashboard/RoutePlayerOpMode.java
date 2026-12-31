@@ -31,7 +31,7 @@ import java.util.Map;
  * Needs Foresight tuned ({@code pedro/Constants.FORESIGHT_TUNED}); without it the widget still
  * shows the live pose but Play is refused.
  */
-@TeleOp(name = "Dashboard: Route Player", group = "Pedro")
+//@TeleOp(name = "Dashboard: Route Player", group = "Pedro")
 public class RoutePlayerOpMode extends LinearOpMode {
 
     /** Speed cap until the widget sends its own (0.1 .. 1). */
